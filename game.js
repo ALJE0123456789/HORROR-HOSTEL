@@ -3000,6 +3000,7 @@ function startGame() {
   scareLight.intensity = 0;
 
   buildWorld();
+  ensureSolvablePlacement();
   respawnPlayer();
   spawnGhosts();
   setHeld(null);
@@ -3379,3 +3380,73 @@ window.__gameAPI = {
   IS_TOUCH,
   showScreen,
 };
+
+
+/* ================================================================
+   PROGRESSION SAFETY — only moves items if they would softlock
+   Call once after items are spawned (in startGame, after buildWorld()).
+   ================================================================ */
+function ensureSolvablePlacement() {
+  if (!rooms || !rooms.length || !items) return;
+
+  const unlockedRooms = rooms.filter(
+    (r) => r.door && !r.door.lock && !r.door.planks && r.spots && r.spots.length
+  );
+  if (!unlockedRooms.length) return;
+
+  let cursor = 0;
+  const safeSpot = () => {
+    const room = unlockedRooms[cursor % unlockedRooms.length];
+    const spot = room.spots[(Math.floor(cursor / unlockedRooms.length)) % room.spots.length];
+    cursor++;
+    return spot.clone();
+  };
+
+  const objOf = (key) => {
+    const v = items[key];
+    if (!v) return null;
+    return v.group || v.mesh || v.obj || v;
+  };
+
+  const locateRoom = (pos) => {
+    const f = Math.max(0, Math.min(NF - 1, Math.round(pos.y / FH)));
+    for (const r of rooms) {
+      if (r.floor !== f) continue;
+      if (pos.x < r.x0 - 0.6 || pos.x > r.x1 + 0.6) continue;
+      if (r.side === 'n' && pos.z > -1.8) continue;
+      if (r.side === 's' && pos.z < 1.8) continue;
+      return r;
+    }
+    return null;
+  };
+
+  const moveTo = (key, spot) => {
+    const obj = objOf(key);
+    if (!obj || !obj.position) return;
+    obj.position.set(spot.x, spot.y + 0.05, spot.z);
+  };
+
+  // These three unlock rooms → they must never be inside a locked/boarded room
+  ['hammer', 'idcard', 'bluekey'].forEach((key) => {
+    const obj = objOf(key);
+    if (!obj || !obj.position) return;
+    const room = locateRoom(obj.position);
+    if (!room || (room.door && (room.door.lock || room.door.planks))) {
+      moveTo(key, safeSpot());
+    }
+  });
+
+  // Red Key unlocks Store Room → never leave it inside Store Room itself
+  const red = objOf('redkey');
+  if (red && red.position) {
+    const room = locateRoom(red.position);
+    const bad =
+      !room ||
+      (room.door && room.door.lock === 'redkey') ||
+      (room.door && room.door.planks && room.type !== 'sports');
+    if (bad) {
+      const sports = rooms.find((r) => r.type === 'sports' && r.spots && r.spots.length);
+      moveTo('redkey', sports ? sports.spots[0].clone() : safeSpot());
+    }
+  }
+}
