@@ -169,6 +169,41 @@
   </div>
 </div>
 
+<!-- ============ ROTATE WARNING (portrait only) ============ -->
+<div id="rotateWarning">
+  <div class="rot-icon">📱</div>
+  <h1>ROTATE YOUR PHONE</h1>
+  <p>The haunted house is sideways.<br/>Turn your device to <b>landscape</b> to enter…</p>
+</div>
+
+<!-- ============ MOBILE CONTROLS (landscape touch devices) ============ -->
+<div id="mobileControls">
+  <div id="joystickBase">
+    <div id="joystickKnob"></div>
+  </div>
+
+  <div id="mobileButtons">
+    <div class="btn-row">
+      <button class="mob-btn small" id="btnTorch"   aria-label="Torch">🔦</button>
+      <button class="mob-btn small" id="btnDrop"    aria-label="Drop">🗑️</button>
+    </div>
+    <div class="btn-row">
+      <button class="mob-btn small" id="btnCrouch"  aria-label="Crouch">▼</button>
+      <button class="mob-btn small" id="btnSprint"  aria-label="Sprint">⚡</button>
+    </div>
+    <div class="btn-row">
+      <button class="mob-btn big"   id="btnInteract" aria-label="Interact">✋</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ FULLSCREEN BUTTON ============ -->
+<button id="fullscreenBtn" title="Toggle fullscreen">⛶</button>
+
+<!-- ============ MOBILE SCRIPT (after game.js) ============ -->
+<script src="mobile.js" defer></script>
+
+
 <script type="importmap">
 {
   "imports": {

@@ -479,3 +479,239 @@ h2 {
   .ghost-grid { grid-template-columns: repeat(2, 1fr); }
   #hudTopRight { max-width: 190px; }
 }
+
+
+/* ================================================================
+   MOBILE — rotate warning, joystick, buttons, fullscreen
+   ================================================================ */
+
+/* ---------- ROTATE WARNING ---------- */
+#rotateWarning {
+  display: none;
+  position: fixed;
+  inset: 0;
+  background: radial-gradient(circle at 50% 40%, rgba(60, 10, 20, 0.98), rgba(3, 3, 7, 1));
+  color: #fff;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  z-index: 99999;
+  padding: 24px;
+  font-family: "Trebuchet MS", Verdana, sans-serif;
+}
+
+#rotateWarning .rot-icon {
+  font-size: 96px;
+  animation: rotatePhone 2.4s ease-in-out infinite;
+  filter: drop-shadow(0 0 24px #ff2d6a);
+}
+
+@keyframes rotatePhone {
+  0%, 100% { transform: rotate(0deg); }
+  50%      { transform: rotate(90deg); }
+}
+
+#rotateWarning h1 {
+  font-size: 32px;
+  letter-spacing: 5px;
+  color: #ff2d6a;
+  text-shadow: 0 0 20px #ff2d6a, 0 0 40px #7a00ff;
+  margin: 22px 0 14px;
+  animation: titleGlow 3s infinite alternate;
+}
+
+#rotateWarning p {
+  font-size: 14px;
+  color: #b9b9c9;
+  line-height: 1.8;
+  max-width: 340px;
+  letter-spacing: 0.5px;
+}
+
+#rotateWarning p b { color: #ffd166; }
+
+/* Show warning ONLY on touch devices in portrait */
+@media (hover: none) and (pointer: coarse) and (orientation: portrait) {
+  #rotateWarning { display: flex !important; }
+  #mainMenu, #howToScreen, #ghostSelect, #gameScreen, #winScreen, #overScreen,
+  #pauseScreen, #mobileControls, #fullscreenBtn, #scareLayer, #bsod, #hud {
+    display: none !important;
+  }
+}
+
+/* ---------- FULLSCREEN BUTTON ---------- */
+#fullscreenBtn {
+  display: none;
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  width: 46px;
+  height: 46px;
+  background: rgba(15, 15, 25, 0.65);
+  border: 2px solid rgba(255, 45, 106, 0.5);
+  border-radius: 10px;
+  color: #ff2d6a;
+  font-size: 22px;
+  font-weight: bold;
+  z-index: 30;
+  cursor: pointer;
+  -webkit-tap-highlight-color: transparent;
+  touch-action: manipulation;
+  transition: all 0.15s;
+  backdrop-filter: blur(4px);
+}
+
+#fullscreenBtn:active {
+  background: rgba(255, 45, 106, 0.5);
+  color: #fff;
+}
+
+body.touch-device #fullscreenBtn { display: block; }
+
+/* Push the caught counter down so it doesn't overlap fullscreen */
+body.touch-device #hudTopRight { top: 74px !important; }
+
+/* ---------- MOBILE CONTROLS ---------- */
+#mobileControls {
+  display: none;
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 20;
+  touch-action: none;
+}
+
+body.touch-device.game-active #mobileControls { display: block; }
+
+/* JOYSTICK */
+#joystickBase {
+  position: absolute;
+  left: 28px;
+  bottom: 28px;
+  width: 140px;
+  height: 140px;
+  border-radius: 50%;
+  background:
+    radial-gradient(circle at 50% 50%, rgba(40, 15, 25, 0.5), rgba(10, 10, 20, 0.7));
+  border: 2px solid rgba(255, 45, 106, 0.5);
+  box-shadow:
+    0 0 24px rgba(255, 45, 106, 0.3),
+    inset 0 0 24px rgba(0, 0, 0, 0.6);
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+}
+
+#joystickBase::after {
+  content: '';
+  position: absolute;
+  inset: 30%;
+  border-radius: 50%;
+  border: 1px dashed rgba(255, 255, 255, 0.08);
+  pointer-events: none;
+}
+
+#joystickKnob {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  width: 58px;
+  height: 58px;
+  margin: -29px 0 0 -29px;
+  border-radius: 50%;
+  background: radial-gradient(circle at 35% 35%, #ff7ea8, #ff2d6a 40%, #7a00ff);
+  border: 2px solid rgba(255, 255, 255, 0.35);
+  box-shadow:
+    0 0 20px rgba(255, 45, 106, 0.7),
+    inset 0 0 10px rgba(0, 0, 0, 0.4);
+  pointer-events: none;
+  will-change: transform;
+  transition: transform 0.04s linear;
+}
+
+/* BUTTON CLUSTER */
+#mobileButtons {
+  position: absolute;
+  right: 24px;
+  bottom: 24px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.btn-row {
+  display: flex;
+  gap: 12px;
+  pointer-events: none;
+}
+
+.mob-btn {
+  border-radius: 50%;
+  background: rgba(15, 15, 25, 0.65);
+  border: 2px solid rgba(255, 45, 106, 0.5);
+  color: #fff;
+  font-family: inherit;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  pointer-events: auto;
+  touch-action: none;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  transition: all 0.1s;
+  backdrop-filter: blur(4px);
+  box-shadow: 0 0 15px rgba(255, 45, 106, 0.25);
+}
+
+.mob-btn.small {
+  width: 58px;
+  height: 58px;
+  font-size: 22px;
+}
+
+.mob-btn.big {
+  width: 92px;
+  height: 92px;
+  font-size: 34px;
+  background: rgba(255, 45, 106, 0.35);
+  border-color: #ff2d6a;
+  box-shadow: 0 0 26px rgba(255, 45, 106, 0.6);
+}
+
+.mob-btn:active,
+.mob-btn.active {
+  background: rgba(255, 45, 106, 0.75);
+  border-color: #ff7ea8;
+  color: #fff;
+  box-shadow: 0 0 28px rgba(255, 45, 106, 0.9);
+  transform: scale(0.94);
+}
+
+.mob-btn.big.active {
+  background: rgba(255, 45, 106, 0.9);
+  box-shadow: 0 0 40px rgba(255, 45, 106, 1);
+}
+
+/* Make the objective box tappable */
+body.touch-device #hudTopLeft {
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+body.touch-device #hudTopLeft::after {
+  content: '📋 tap for checklist';
+  display: block;
+  font-size: 10px;
+  color: #888;
+  letter-spacing: 0.5px;
+  margin-top: 4px;
+  text-align: right;
+}
+
+/* Hide mobile controls when game isn't active */
+body.touch-device:not(.game-active) #mobileControls { display: none; }

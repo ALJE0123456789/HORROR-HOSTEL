@@ -3262,3 +3262,42 @@ async function boot() {
 }
 
 boot();
+
+
+
+/* ================================================================
+   MOBILE SUPPORT — patch (do not remove)
+   · Detects touch devices
+   · Bypasses PointerLockControls so lock() "succeeds" without API
+   · Exposes API for mobile.js
+   ================================================================ */
+const IS_TOUCH =
+  matchMedia('(hover: none) and (pointer: coarse)').matches ||
+  (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
+
+if (IS_TOUCH) {
+  document.body.classList.add('touch-device');
+
+  // Pretend pointer lock succeeded (mobile browsers can't do real pointer lock)
+  controls.lock = function () {
+    this.isLocked = true;
+    this.dispatchEvent({ type: 'lock' });
+  };
+  controls.unlock = function () {
+    this.isLocked = false;
+    this.dispatchEvent({ type: 'unlock' });
+  };
+
+  // Make sure camera uses YXZ euler order (needed for touch look)
+  camera.rotation.order = 'YXZ';
+}
+
+// Expose the internals mobile.js needs
+window.__gameAPI = {
+  get camera()   { return camera; },
+  get controls() { return controls; },
+  get S()        { return S; },
+  get keys()     { return keys; },
+  IS_TOUCH,
+  showScreen,
+};
