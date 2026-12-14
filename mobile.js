@@ -1,17 +1,16 @@
 /* ================================================================
-   HOSTEL HORRORS — mobile controls
-   Works by dispatching real KeyboardEvents on window, so the game
-   receives them exactly as if a keyboard was pressed.
+   HOSTEL HORRORS — mobile controls (Fixed Touch Look & Canvas Binding)
    ================================================================ */
 (function () {
   'use strict';
 
-  // ---- Wait for game.js to expose its API ----
   function waitForGame() {
     if (window.__gameAPI && window.__gameAPI.IS_TOUCH) {
       initMobile();
     } else if (window.__gameAPI && !window.__gameAPI.IS_TOUCH) {
-      // desktop — nothing to do
+      // Desktop: hide fullscreen button, do nothing else
+      const fs = document.getElementById('fullscreenBtn');
+      if (fs) fs.style.display = 'none';
     } else {
       setTimeout(waitForGame, 120);
     }
@@ -21,11 +20,11 @@
   function initMobile() {
     const api = window.__gameAPI;
     const { camera, S } = api;
+    const canvas = document.querySelector('#gameScreen canvas');
 
     /* ---------------- KEY DISPATCH HELPERS ---------------- */
     function fireKey(code, key) {
       window.dispatchEvent(new KeyboardEvent('keydown', { code, key, bubbles: true }));
-      // small delay so JustDown-style checks register
       setTimeout(() => {
         window.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true }));
       }, 60);
@@ -39,57 +38,56 @@
       window.dispatchEvent(new KeyboardEvent('keyup', { code, key, bubbles: true }));
     }
 
-    /* ---------------- TOUCH LOOK ---------------- */
-    const LOOK_SENS = 0.0038;
+    /* ---------------- TOUCH LOOK (Bound directly to Canvas) ---------------- */
+    const LOOK_SENS = 0.004; // Adjusted for mobile
     const MAX_PITCH = Math.PI / 2 - 0.06;
     let lookId = null, lastX = 0, lastY = 0;
 
-    function isUIElement(x, y) {
-      const el = document.elementFromPoint(x, y);
-      if (!el) return false;
-      if (el.closest('#mobileControls')) return true;
-      if (el.closest('#fullscreenBtn')) return true;
-      if (el.closest('#hudTopLeft')) return true;
-      if (el.closest('#hudTopRight')) return true;
-      if (el.closest('.screen')) return true;
-      return false;
+    if (canvas) {
+      canvas.addEventListener('touchstart', (e) => {
+        // Only capture if game is running
+        if (!S || !S.playing || S.paused || S.over) return;
+        if (lookId !== null) return;
+
+        for (const t of e.changedTouches) {
+          lookId = t.identifier;
+          lastX = t.clientX;
+          lastY = t.clientY;
+          break;
+        }
+        e.preventDefault(); // Stop scrolling/zooming
+      }, { passive: false });
+
+      canvas.addEventListener('touchmove', (e) => {
+        if (lookId === null) return;
+        for (const t of e.changedTouches) {
+          if (t.identifier !== lookId) continue;
+          
+          const dx = t.clientX - lastX;
+          const dy = t.clientY - lastY;
+          lastX = t.clientX;
+          lastY = t.clientY;
+
+          camera.rotation.y -= dx * LOOK_SENS;
+          camera.rotation.x -= dy * LOOK_SENS;
+          camera.rotation.x = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, camera.rotation.x));
+          
+          e.preventDefault(); // Prevents the screen from bouncing
+          break;
+        }
+      }, { passive: false });
+
+      const endLook = (e) => {
+        for (const t of e.changedTouches) {
+          if (t.identifier === lookId) { 
+            lookId = null; 
+            break; 
+          }
+        }
+      };
+      canvas.addEventListener('touchend', endLook);
+      canvas.addEventListener('touchcancel', endLook);
     }
-
-    document.addEventListener('touchstart', (e) => {
-      if (lookId !== null) return;
-      for (const t of e.changedTouches) {
-        if (isUIElement(t.clientX, t.clientY)) continue;
-        lookId = t.identifier;
-        lastX = t.clientX;
-        lastY = t.clientY;
-        break;
-      }
-    }, { passive: true });
-
-    document.addEventListener('touchmove', (e) => {
-      if (lookId === null) return;
-      for (const t of e.changedTouches) {
-        if (t.identifier !== lookId) continue;
-        const dx = t.clientX - lastX;
-        const dy = t.clientY - lastY;
-        lastX = t.clientX;
-        lastY = t.clientY;
-
-        camera.rotation.y -= dx * LOOK_SENS;
-        camera.rotation.x -= dy * LOOK_SENS;
-        camera.rotation.x = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, camera.rotation.x));
-        e.preventDefault();
-        break;
-      }
-    }, { passive: false });
-
-    function endLook(e) {
-      for (const t of e.changedTouches) {
-        if (t.identifier === lookId) { lookId = null; break; }
-      }
-    }
-    document.addEventListener('touchend', endLook);
-    document.addEventListener('touchcancel', endLook);
 
     /* ---------------- JOYSTICK ---------------- */
     const base = document.getElementById('joystickBase');
@@ -125,6 +123,7 @@
         let dx = t.clientX - cx;
         let dy = t.clientY - cy;
         const dist = Math.hypot(dx, dy);
+        
         if (dist > MAX_DIST) {
           dx = (dx / dist) * MAX_DIST;
           dy = (dy / dist) * MAX_DIST;
@@ -134,8 +133,7 @@
         if (dist < DEAD) {
           setJoy(false, false, false, false);
         } else {
-          // 8-directional split
-          const ang = Math.atan2(dy, dx);   // 0 = right, -π/2 = up
+          const ang = Math.atan2(dy, dx);
           const up    = Math.sin(ang) < -0.42;
           const down  = Math.sin(ang) >  0.42;
           const left  = Math.cos(ang) < -0.42;
@@ -146,7 +144,7 @@
       }
     }, { passive: false });
 
-    function endJoy(e) {
+    const endJoy = (e) => {
       for (const t of e.changedTouches) {
         if (t.identifier === joyId) {
           joyId = null;
@@ -155,7 +153,7 @@
           break;
         }
       }
-    }
+    };
     base.addEventListener('touchend', endJoy);
     base.addEventListener('touchcancel', endJoy);
 
@@ -165,6 +163,7 @@
     const btnTorch    = document.getElementById('btnTorch');
 
     function oneShot(btn, code, key) {
+      if(!btn) return;
       btn.addEventListener('touchstart', (e) => {
         e.preventDefault();
         e.stopPropagation();
@@ -172,7 +171,6 @@
         btn.classList.add('active');
         setTimeout(() => btn.classList.remove('active'), 140);
       }, { passive: false });
-      // Also allow mouse click for hybrid devices
       btn.addEventListener('click', (e) => {
         e.preventDefault();
         fireKey(code, key);
@@ -183,7 +181,6 @@
     oneShot(btnTorch,    'KeyF', 'f');
 
     /* ---------------- TOGGLE BUTTONS ---------------- */
-    // Sprint
     let sprintOn = false;
     const btnSprint = document.getElementById('btnSprint');
     function toggleSprint() {
@@ -192,10 +189,11 @@
       if (sprintOn) holdKey('ShiftLeft', 'Shift');
       else          releaseKey('ShiftLeft', 'Shift');
     }
-    btnSprint.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); toggleSprint(); }, { passive: false });
-    btnSprint.addEventListener('click', (e) => { e.preventDefault(); toggleSprint(); });
+    if(btnSprint) {
+      btnSprint.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); toggleSprint(); }, { passive: false });
+      btnSprint.addEventListener('click', (e) => { e.preventDefault(); toggleSprint(); });
+    }
 
-    // Crouch
     let crouchOn = false;
     const btnCrouch = document.getElementById('btnCrouch');
     function toggleCrouch() {
@@ -204,8 +202,10 @@
       if (crouchOn) holdKey('KeyC', 'c');
       else          releaseKey('KeyC', 'c');
     }
-    btnCrouch.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); toggleCrouch(); }, { passive: false });
-    btnCrouch.addEventListener('click', (e) => { e.preventDefault(); toggleCrouch(); });
+    if(btnCrouch) {
+      btnCrouch.addEventListener('touchstart', (e) => { e.preventDefault(); e.stopPropagation(); toggleCrouch(); }, { passive: false });
+      btnCrouch.addEventListener('click', (e) => { e.preventDefault(); toggleCrouch(); });
+    }
 
     /* ---------------- CHECKLIST via OBJECTIVE BOX ---------------- */
     const hudTopLeft = document.getElementById('hudTopLeft');
@@ -220,39 +220,37 @@
 
     /* ---------------- FULLSCREEN ---------------- */
     const fsBtn = document.getElementById('fullscreenBtn');
-    fsBtn.addEventListener('click', (e) => {
-      e.preventDefault();
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen()
-          .then(() => {
-            // Try to lock landscape after fullscreen (works on Android Chrome)
-            if (screen.orientation && screen.orientation.lock) {
-              screen.orientation.lock('landscape').catch(() => {});
-            }
-          })
-          .catch(() => {});
-      } else {
-        document.exitFullscreen();
-      }
-    });
+    if (fsBtn) {
+      fsBtn.addEventListener('click', (e) => {
+        e.preventDefault();
+        if (!document.fullscreenElement) {
+          document.documentElement.requestFullscreen()
+            .then(() => {
+              if (screen.orientation && screen.orientation.lock) {
+                screen.orientation.lock('landscape').catch(() => {});
+              }
+            })
+            .catch(() => {});
+        } else {
+          document.exitFullscreen();
+        }
+      });
+    }
 
-    /* ---------------- KEEP GAME-ACTIVE CLASS IN SYNC ---------------- */
+    /* ---------------- SYNC STATE & CLEANUP ---------------- */
     let wasActive = false;
-    function syncActiveState() {
+    setInterval(() => {
       const active = !!(S && S.playing && !S.paused && !S.over);
       if (active !== wasActive) {
         wasActive = active;
         document.body.classList.toggle('game-active', active);
         if (!active) releaseAllMobileKeys();
       }
-    }
-    setInterval(syncActiveState, 250);
-    syncActiveState();
+    }, 250);
 
-    /* ---------------- CLEANUP ---------------- */
     function releaseAllMobileKeys() {
-      if (sprintOn) { sprintOn = false; btnSprint.classList.remove('active'); releaseKey('ShiftLeft', 'Shift'); }
-      if (crouchOn) { crouchOn = false; btnCrouch.classList.remove('active'); releaseKey('KeyC', 'c'); }
+      if (sprintOn) { sprintOn = false; if(btnSprint) btnSprint.classList.remove('active'); releaseKey('ShiftLeft', 'Shift'); }
+      if (crouchOn) { crouchOn = false; if(btnCrouch) btnCrouch.classList.remove('active'); releaseKey('KeyC', 'c'); }
       setJoy(false, false, false, false);
     }
 
@@ -260,24 +258,15 @@
       if (document.hidden) releaseAllMobileKeys();
     });
     window.addEventListener('blur', releaseAllMobileKeys);
-    window.addEventListener('orientationchange', () => {
-      setTimeout(() => {
-        // Cancel any in-progress look when phone rotates
-        lookId = null;
-        releaseAllMobileKeys();
-      }, 150);
-    });
-
-    /* ---------------- PREVENT ZOOM / DOUBLE-TAP ---------------- */
+    
+    // Prevent double-tap zoom
     let lastTap = 0;
     document.addEventListener('touchend', (e) => {
       const now = Date.now();
       if (now - lastTap < 300) e.preventDefault();
       lastTap = now;
     }, { passive: false });
-
+    
     document.addEventListener('contextmenu', (e) => e.preventDefault());
-
-    console.log('📱 Mobile controls ready.');
   }
 })();

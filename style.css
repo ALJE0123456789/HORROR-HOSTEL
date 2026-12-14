@@ -540,21 +540,46 @@ h2 {
   }
 }
 
-/* ---------- FULLSCREEN BUTTON ---------- */
+/* ================================================================
+   MOBILE & RESPONSIVE FIXES
+   ================================================================ */
+
+/* Use dynamic viewport height so the address bar doesn't cut off the UI */
+html, body {
+  height: 100vh;
+  height: 100dvh; 
+  overflow: hidden;
+}
+
+/* Allow menus to scroll if the screen is too small */
+.screen {
+  overflow-y: auto;
+  overflow-x: hidden;
+  padding: 10px;
+}
+
+/* Ensure the canvas doesn't trigger default browser scrolling/zooming */
+#gameScreen canvas {
+  touch-action: none !important;
+  outline: none;
+}
+
+/* --- FULLSCREEN BUTTON --- */
+/* Bumped z-index to 9999 so it shows on the Main Menu and everywhere else */
 #fullscreenBtn {
-  display: none;
+  display: block; /* Always show on touch, hide on desktop via JS later if needed */
   position: fixed;
   top: 16px;
   right: 16px;
   width: 46px;
   height: 46px;
-  background: rgba(15, 15, 25, 0.65);
-  border: 2px solid rgba(255, 45, 106, 0.5);
+  background: rgba(15, 15, 25, 0.85);
+  border: 2px solid rgba(255, 45, 106, 0.8);
   border-radius: 10px;
   color: #ff2d6a;
   font-size: 22px;
   font-weight: bold;
-  z-index: 30;
+  z-index: 9999; /* THIS makes it visible over the menu */
   cursor: pointer;
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
@@ -563,16 +588,17 @@ h2 {
 }
 
 #fullscreenBtn:active {
-  background: rgba(255, 45, 106, 0.5);
+  background: rgba(255, 45, 106, 0.9);
   color: #fff;
+  transform: scale(0.95);
 }
 
-body.touch-device #fullscreenBtn { display: block; }
+/* Adjust HUD to not overlap the fullscreen button */
+body.touch-device #hudTopRight { 
+  top: 74px !important; 
+}
 
-/* Push the caught counter down so it doesn't overlap fullscreen */
-body.touch-device #hudTopRight { top: 74px !important; }
-
-/* ---------- MOBILE CONTROLS ---------- */
+/* --- MOBILE CONTROLS CONTAINER --- */
 #mobileControls {
   display: none;
   position: fixed;
@@ -582,136 +608,21 @@ body.touch-device #hudTopRight { top: 74px !important; }
   touch-action: none;
 }
 
-body.touch-device.game-active #mobileControls { display: block; }
-
-/* JOYSTICK */
-#joystickBase {
-  position: absolute;
-  left: 28px;
-  bottom: 28px;
-  width: 140px;
-  height: 140px;
-  border-radius: 50%;
-  background:
-    radial-gradient(circle at 50% 50%, rgba(40, 15, 25, 0.5), rgba(10, 10, 20, 0.7));
-  border: 2px solid rgba(255, 45, 106, 0.5);
-  box-shadow:
-    0 0 24px rgba(255, 45, 106, 0.3),
-    inset 0 0 24px rgba(0, 0, 0, 0.6);
-  pointer-events: auto;
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
+body.touch-device.game-active #mobileControls { 
+  display: block; 
 }
 
-#joystickBase::after {
-  content: '';
-  position: absolute;
-  inset: 30%;
-  border-radius: 50%;
-  border: 1px dashed rgba(255, 255, 255, 0.08);
-  pointer-events: none;
+/* --- MAKE MENUS FIT SMALL SCREENS --- */
+@media (max-height: 550px) {
+  .game-title { font-size: 50px !important; letter-spacing: 4px !important; margin-bottom: 10px; }
+  .game-subtitle { font-size: 12px !important; margin: 10px 0 20px !important; }
+  .menu-content { padding: 20px !important; max-width: 90% !important; }
+  .menu-btn { padding: 10px 20px !important; font-size: 16px !important; margin: 8px auto !important; max-width: 260px !important; }
+  h2 { font-size: 28px !important; }
+  .instructions { font-size: 12px !important; line-height: 1.6 !important; }
+  .ghost-grid { grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }
+  .ghost-card img { height: 90px !important; }
+  .ghost-card .name { font-size: 11px !important; }
+  .ghost-card .voice-btn { display: none !important; } /* Hide voice btn on tiny screens */
+  .selection-info { margin: 10px 0 !important; }
 }
-
-#joystickKnob {
-  position: absolute;
-  left: 50%;
-  top: 50%;
-  width: 58px;
-  height: 58px;
-  margin: -29px 0 0 -29px;
-  border-radius: 50%;
-  background: radial-gradient(circle at 35% 35%, #ff7ea8, #ff2d6a 40%, #7a00ff);
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  box-shadow:
-    0 0 20px rgba(255, 45, 106, 0.7),
-    inset 0 0 10px rgba(0, 0, 0, 0.4);
-  pointer-events: none;
-  will-change: transform;
-  transition: transform 0.04s linear;
-}
-
-/* BUTTON CLUSTER */
-#mobileButtons {
-  position: absolute;
-  right: 24px;
-  bottom: 24px;
-  display: flex;
-  flex-direction: column;
-  align-items: flex-end;
-  gap: 12px;
-  pointer-events: none;
-}
-
-.btn-row {
-  display: flex;
-  gap: 12px;
-  pointer-events: none;
-}
-
-.mob-btn {
-  border-radius: 50%;
-  background: rgba(15, 15, 25, 0.65);
-  border: 2px solid rgba(255, 45, 106, 0.5);
-  color: #fff;
-  font-family: inherit;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  pointer-events: auto;
-  touch-action: none;
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-tap-highlight-color: transparent;
-  transition: all 0.1s;
-  backdrop-filter: blur(4px);
-  box-shadow: 0 0 15px rgba(255, 45, 106, 0.25);
-}
-
-.mob-btn.small {
-  width: 58px;
-  height: 58px;
-  font-size: 22px;
-}
-
-.mob-btn.big {
-  width: 92px;
-  height: 92px;
-  font-size: 34px;
-  background: rgba(255, 45, 106, 0.35);
-  border-color: #ff2d6a;
-  box-shadow: 0 0 26px rgba(255, 45, 106, 0.6);
-}
-
-.mob-btn:active,
-.mob-btn.active {
-  background: rgba(255, 45, 106, 0.75);
-  border-color: #ff7ea8;
-  color: #fff;
-  box-shadow: 0 0 28px rgba(255, 45, 106, 0.9);
-  transform: scale(0.94);
-}
-
-.mob-btn.big.active {
-  background: rgba(255, 45, 106, 0.9);
-  box-shadow: 0 0 40px rgba(255, 45, 106, 1);
-}
-
-/* Make the objective box tappable */
-body.touch-device #hudTopLeft {
-  pointer-events: auto;
-  cursor: pointer;
-}
-
-body.touch-device #hudTopLeft::after {
-  content: '📋 tap for checklist';
-  display: block;
-  font-size: 10px;
-  color: #888;
-  letter-spacing: 0.5px;
-  margin-top: 4px;
-  text-align: right;
-}
-
-/* Hide mobile controls when game isn't active */
-body.touch-device:not(.game-active) #mobileControls { display: none; }
