@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <title>Haunted Hostel — 3AM</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+<!-- ============ MAIN MENU ============ -->
+<div id="mainMenu" class="screen active">
+  <div class="menu-bg"></div>
+  <div class="menu-content">
+    <h1 class="game-title">HOSTEL<br/>HORRORS</h1>
+    <p class="game-subtitle">3 AM. Your friends are dead.<br/>They're also <i>extremely</i> annoying.</p>
+    <button class="menu-btn" id="playBtn">▶ PLAY</button>
+    <button class="menu-btn secondary" id="howToBtn">HOW TO PLAY</button>
+  </div>
+</div>
+
+<!-- ============ HOW TO PLAY ============ -->
+<div id="howToScreen" class="screen">
+  <div class="menu-content">
+    <h2>HOW TO PLAY</h2>
+    <ul class="instructions">
+      <li><b>WASD</b> — move &nbsp;·&nbsp; <b>Mouse</b> — look</li>
+      <li><b>E</b> or <b>Click</b> — pick up, open, use, hide</li>
+      <li><b>G</b> — drop item (noisy!) &nbsp;·&nbsp; <b>F</b> — torch on/off</li>
+      <li><b>Shift</b> — run (loud) &nbsp;·&nbsp; <b>C</b> — crouch (silent)</li>
+      <li><b>Tab</b> — checklist &nbsp;·&nbsp; <b>Esc / P</b> — pause</li>
+      <li>You carry only <b>one item</b> at a time</li>
+      <li>Find keys and tools, open locked rooms, escape the house, then open the <b>GATE</b></li>
+      <li>Ghosts <b>see and hear</b> you, open doors and climb stairs</li>
+      <li>Hide <b>under beds</b>, in <b>cupboards</b> or <b>lockers</b></li>
+      <li>Get caught and you lose a <b>day</b></li>
+    </ul>
+    <button class="menu-btn" id="howToBack">BACK</button>
+  </div>
+</div>
+
+<!-- ============ GHOST SELECTION ============ -->
+<div id="ghostSelect" class="screen">
+  <div class="menu-content wide">
+    <h2>CHOOSE YOUR HAUNTING</h2>
+    <p class="subtitle">Select who will hunt you tonight. At least 1, up to 6.</p>
+    <div class="ghost-grid" id="ghostGrid"></div>
+    <div class="selection-info"><span id="selectedCount">Selected: 3</span></div>
+    <div class="diff-row">
+      <button class="diff-btn" data-diff="easy">EASY · 7 days</button>
+      <button class="diff-btn active" data-diff="normal">NORMAL · 5 days</button>
+      <button class="diff-btn" data-diff="hard">HARD · 3 days</button>
+    </div>
+    <div class="button-row">
+      <button class="menu-btn secondary" id="ghostBack">BACK</button>
+      <button class="menu-btn" id="ghostStart">START HAUNTING</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ GAME ============ -->
+<div id="gameScreen" class="screen">
+  <div id="danger"></div>
+  <div id="hideOverlay"></div>
+
+  <div id="hud">
+    <div id="hudTopLeft">
+      <div id="dayInfo">DAY 1 / 5</div>
+      <div id="floorInfo">FLOOR 2</div>
+    </div>
+    <div id="hudTopRight">
+      <small>OBJECTIVE &nbsp;(Tab)</small>
+      <div id="objective"></div>
+    </div>
+    <div id="heldItem">✋ Empty hands</div>
+    <div id="crosshair"></div>
+    <div id="prompt"></div>
+    <div id="toast"></div>
+    <div id="lockHint">Click to look around</div>
+  </div>
+
+  <!-- checklist -->
+  <div id="journal">
+    <h3>ESCAPE CHECKLIST</h3>
+    <ul id="taskList"></ul>
+    <p id="journalInfo"></p>
+    <p class="hint">Press Tab to close</p>
+  </div>
+
+  <!-- elevator buttons -->
+  <div id="elevatorPanel" class="modal">
+    <div class="box lift">
+      <h3>ELEVATOR</h3>
+      <button data-floor="3"><b>3</b><span>Floor 3</span></button>
+      <button data-floor="2"><b>2</b><span>Floor 2</span></button>
+      <button data-floor="1"><b>1</b><span>Floor 1</span></button>
+      <button data-floor="0"><b>G</b><span>Ground</span></button>
+      <button class="close" data-close>CLOSE</button>
+    </div>
+  </div>
+
+  <!-- safe keypad -->
+  <div id="keypad" class="modal">
+    <div class="box pad">
+      <h3>WARDEN'S SAFE</h3>
+      <div id="kpDisplay">_ _ _ _</div>
+      <div class="keys">
+        <button data-key="1">1</button><button data-key="2">2</button><button data-key="3">3</button>
+        <button data-key="4">4</button><button data-key="5">5</button><button data-key="6">6</button>
+        <button data-key="7">7</button><button data-key="8">8</button><button data-key="9">9</button>
+        <button data-key="C">C</button><button data-key="0">0</button><button data-key="OK">OK</button>
+      </div>
+      <button class="close" data-close>CLOSE</button>
+    </div>
+  </div>
+
+  <!-- notes and phone messages -->
+  <div id="noteView" class="modal">
+    <div class="box paper">
+      <h3 id="noteTitle"></h3>
+      <p id="noteBody"></p>
+      <button class="close" data-close>CLOSE (E)</button>
+    </div>
+  </div>
+
+  <div id="dayScreen">
+    <h2 id="dayTitle">DAY 1</h2>
+    <p id="daySub"></p>
+  </div>
+
+  <div id="scareLayer">
+    <img id="scareImg" alt="" />
+    <div class="caption"><b id="scareName"></b><span id="scareLine"></span></div>
+  </div>
+
+  <div id="bsod">
+    <div class="face">:(</div>
+    <div class="txt">Your hostel life ran into a problem and needs to restart. Too many ghosts, not enough days. We're collecting some error info and getting you back to being haunted.</div>
+  </div>
+
+  <div id="pauseScreen" class="screen">
+    <div class="menu-content">
+      <h2>PAUSED</h2>
+      <button class="menu-btn" id="resumeBtn">RESUME</button>
+      <button class="menu-btn secondary" id="restartBtn">RESTART</button>
+      <button class="menu-btn secondary" id="quitBtn">QUIT TO MENU</button>
+    </div>
+  </div>
+</div>
+
+<!-- ============ WIN ============ -->
+<div id="winScreen" class="screen">
+  <div class="menu-content">
+    <h1 class="end-title win">YOU ESCAPED</h1>
+    <p class="end-text">You smashed the planks, cut the chain and ran out of the gate.<br/>The Looperzz gang is still waiting in the corridor.</p>
+    <p class="end-text" id="winStats"></p>
+    <button class="menu-btn" id="winAgain">PLAY AGAIN</button>
+    <button class="menu-btn secondary" id="winMenu">MAIN MENU</button>
+  </div>
+</div>
+
+<!-- ============ GAME OVER ============ -->
+<div id="overScreen" class="screen">
+  <div class="menu-content">
+    <h1 class="end-title lose">GAME OVER</h1>
+    <p class="end-text">You are now a permanent hostel resident.<br/>Fees are due on the 5th.</p>
+    <button class="menu-btn" id="overAgain">TRY AGAIN</button>
+    <button class="menu-btn secondary" id="overMenu">MAIN MENU</button>
+  </div>
+</div>
+
+<script type="importmap">
+{
+  "imports": {
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
+  }
+}
+</script>
+<script type="module" src="game.js"></script>
+
+</body>
+</html>
