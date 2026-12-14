@@ -137,6 +137,53 @@ function toast(msg, sec = 2.8) {
    ================================================================ */
 let audioCtx = null, audioMaster = null, noiseBuf = null;
 let chaseGain = null, genGain = null, genNodes = [];
+/* ================================================================
+   BACKGROUND MUSIC
+   ================================================================ */
+let bgMusic = null;
+let bgmSource = null;
+let bgmGain = null;
+
+function startBGM() {
+  if (!bgMusic) {
+    bgMusic = new Audio('assets/background.mp3');
+    bgMusic.loop = true;
+    bgMusic.preload = 'auto';
+
+    if (audioCtx && audioMaster) {
+      bgmGain = audioCtx.createGain();
+      bgmGain.gain.value = 0.45;
+      bgmSource = audioCtx.createMediaElementSource(bgMusic);
+      bgmSource.connect(bgmGain);
+      bgmGain.connect(audioMaster);
+    }
+  }
+  // restart from beginning on a fresh run
+  try { bgMusic.currentTime = 0; } catch (e) {}
+  bgMusic.play().catch(() => {});
+}
+
+function stopBGM() {
+  if (!bgMusic) return;
+  bgMusic.pause();
+  try { bgMusic.currentTime = 0; } catch (e) {}
+}
+
+function pauseBGM() {
+  if (bgMusic) bgMusic.pause();
+}
+
+function resumeBGM() {
+  if (bgMusic) bgMusic.play().catch(() => {});
+}
+
+function setBGMVolume(v) {
+  if (!bgmGain || !audioCtx) return;
+  bgmGain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.15);
+}
+
+
+
 
 function initAudio() {
   if (audioCtx) { if (audioCtx.state === 'suspended') audioCtx.resume(); return; }
@@ -183,6 +230,8 @@ function initAudio() {
   cf.type = 'lowpass'; cf.frequency.value = 900;
   pulse.connect(cf); cf.connect(chaseGain); chaseGain.connect(audioMaster);
 }
+
+
 
 function tone(freq, dur, type = 'sine', vol = 0.2, delay = 0, slideTo = null) {
   if (!audioCtx) return;
@@ -2852,8 +2901,8 @@ function setPaused(p) {
   S.paused = p;
   keys = {};
   $('pauseScreen').classList.toggle('active', p);
-  if (p) { unlockPointer(); stopVoices(); if (audioCtx) audioCtx.suspend(); }
-  else { if (audioCtx) audioCtx.resume(); lockPointer(); }
+  if (p) { unlockPointer(); stopVoices(); if (audioCtx) audioCtx.suspend(); pauseBGM();}
+  else { if (audioCtx) audioCtx.resume(); lockPointer(); resumeBGM();}
 }
 
 function showDay(title, sub) {
@@ -2935,6 +2984,7 @@ function buildWorld() {
 
 function startGame() {
   initAudio();
+  startBGM();
   clearTimeout(endTimer);
   stopGeneratorSound();
   stopVoices();
@@ -2964,7 +3014,8 @@ function startGame() {
 }
 
 function quitToMenu() {
-  S.playing = false; S.paused = false;
+  stopBGM();
+  S.playing = false; S.paused = false; S.over = false;
   clearTimeout(endTimer);
   unlockPointer();
   stopVoices();
@@ -3102,10 +3153,19 @@ function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!S.playing) return;
-  if (!S.paused && !S.over) update(dt);
+
+  if (!S.paused && !S.over) {
+    update(dt);
+
+    // Duck the music when a ghost is chasing you
+    const isChasing = ghosts.some(
+      (g) => g.state === 'chase' || g.chasing || g.alerted || g.hunting
+    );
+    setBGMVolume(isChasing ? 0.12 : 0.45);
+  }
+
   renderer.render(scene, camera);
 }
-
 /* ---------------- INIT ---------------- */
 function initThree() {
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
@@ -3235,11 +3295,29 @@ function initMenus() {
   $('ghostStart').onclick = () => { stopVoices(); startGame(); };
   $('resumeBtn').onclick = () => setPaused(false);
   $('restartBtn').onclick = () => startGame();
-  $('quitBtn').onclick = quitToMenu;
-  $('winAgain').onclick = toSelect;
-  $('overAgain').onclick = () => startGame();
-  $('winMenu').onclick = quitToMenu;
-  $('overMenu').onclick = quitToMenu;
+  
+$('quitBtn').onclick = () => {
+  setPaused(false);
+  quitToMenu();
+};
+  
+  $('winAgain').onclick = () => {
+  stopBGM();
+  buildGhostSelection();
+  showScreen('select');
+};
+ $('winMenu').onclick = () => {
+  stopBGM();
+  quitToMenu();
+};
+ $('overAgain').onclick = () => {
+  stopBGM();
+  startGame();
+};
+ $('overMenu').onclick = () => {
+  stopBGM();
+  quitToMenu();
+};
   document.querySelectorAll('.diff-btn').forEach((b) => {
     b.onclick = () => {
       difficulty = b.dataset.diff;
