@@ -732,3 +732,78 @@ body.touch-device.game-active #mobileControls {
   background: rgba(255, 45, 106, 0.95) !important;
   box-shadow: 0 0 40px rgba(255, 45, 106, 1) !important;
 }
+
+
+
+
+/* ================================================================
+   MOBILE BUTTONS — LAYOUT TWEAK
+   Hand moved left · 4 small buttons brought down to bottom-right
+   ================================================================ */
+
+/* Unhook the old vertical column stacking */
+#mobileButtons {
+  position: fixed !important;
+  inset: 0 !important;
+  right: auto !important;
+  bottom: auto !important;
+  display: block !important;
+  pointer-events: none !important;
+  z-index: 25 !important;
+}
+
+/* Position each row directly on the viewport */
+#mobileButtons .btn-row {
+  position: fixed !important;
+  display: flex !important;
+  gap: 12px !important;
+  pointer-events: none !important;
+  z-index: 25 !important;
+}
+
+/* Row 1: Torch + Drop → top row of 2x2 grid (bottom-right) */
+#mobileButtons .btn-row:nth-child(1) {
+  right: 24px !important;
+  bottom: 94px !important;
+}
+
+/* Row 2: Crouch + Sprint → bottom row of 2x2 grid */
+#mobileButtons .btn-row:nth-child(2) {
+  right: 24px !important;
+  bottom: 24px !important;
+}
+
+/* Row 3: Big ✋ Interact → moved left of the 2x2 grid */
+#mobileButtons .btn-row:nth-child(3) {
+  right: 168px !important;
+  bottom: 30px !important;
+}
+
+/* Keep button sizes consistent */
+#mobileButtons .mob-btn.small {
+  width: 58px !important;
+  height: 58px !important;
+}
+#mobileButtons .mob-btn.big {
+  width: 92px !important;
+  height: 92px !important;
+}
+
+/* Small-screen safety (short landscape phones) */
+@media (max-height: 380px) {
+  #mobileButtons .mob-btn.small {
+    width: 50px !important;
+    height: 50px !important;
+    font-size: 18px !important;
+  }
+  #mobileButtons .btn-row:nth-child(1) { bottom: 82px !important; }
+  #mobileButtons .btn-row:nth-child(2) { bottom: 20px !important; }
+  #mobileButtons .btn-row:nth-child(3) {
+    right: 146px !important;
+    bottom: 24px !important;
+  }
+  #mobileButtons .mob-btn.big {
+    width: 80px !important;
+    height: 80px !important;
+  }
+}
