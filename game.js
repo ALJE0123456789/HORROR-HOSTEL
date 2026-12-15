@@ -3450,3 +3450,121 @@ function ensureSolvablePlacement() {
     }
   }
 }
+
+/* ================================================================
+   SAFE INTRO VIDEO OVERLAY
+   - Runs after boot() so it cannot break game init
+   - Waits for landscape on phones
+   - Fullscreen only triggered inside a real tap/click
+   ================================================================ */
+(function initSafeIntro() {
+  try {
+    const introScreen = document.getElementById('introVideoScreen');
+    const video = document.getElementById('introVideo');
+    const hint = document.getElementById('introSkipHint');
+    if (!introScreen || !video) return;
+
+    let started = false;
+    let finished = false;
+    let startedAt = 0;
+
+    function isPortraitBlocked() {
+      const rw = document.getElementById('rotateWarning');
+      if (!rw) return false;
+      return window.getComputedStyle(rw).display !== 'none';
+    }
+
+    function finish() {
+      if (finished) return;
+      finished = true;
+      try { video.pause(); } catch (e) {}
+      introScreen.classList.remove('active');
+    }
+
+    function requestFullscreenSafe() {
+      try {
+        const el = document.documentElement;
+        if (!document.fullscreenElement && el.requestFullscreen) {
+          const p = el.requestFullscreen({ navigationUI: 'hide' });
+          if (p && p.then) {
+            p.then(() => {
+              if (screen.orientation && screen.orientation.lock) {
+                screen.orientation.lock('landscape').catch(() => {});
+              }
+            }).catch(() => {});
+          } else if (screen.orientation && screen.orientation.lock) {
+            screen.orientation.lock('landscape').catch(() => {});
+          }
+        }
+      } catch (e) {}
+    }
+
+    function startWithGesture() {
+      if (started || finished) return;
+      started = true;
+      startedAt = Date.now();
+      requestFullscreenSafe();
+      try {
+        video.muted = false;
+        video.currentTime = 0;
+        video.play().catch(() => {
+          // If still blocked, play muted so it at least plays
+          video.muted = true;
+          video.play().catch(() => finish());
+        });
+      } catch (e) {
+        finish();
+      }
+    }
+
+    function showIntroIfLandscape() {
+      if (finished) return;
+      if (isPortraitBlocked()) {
+        introScreen.classList.remove('active');
+        return;
+      }
+
+      introScreen.classList.add('active');
+      if (hint) hint.textContent = 'Tap / Click to Skip';
+
+      // Try autoplay unmuted
+      video.muted = false;
+      const p = video.play();
+      if (p && p.then) {
+        p.then(() => { started = true; startedAt = Date.now(); })
+         .catch(() => {
+           // Browser blocked unmuted autoplay -> wait for a tap
+           started = false;
+           if (hint) hint.textContent = 'Tap to Start';
+         });
+      } else {
+        started = true;
+        startedAt = Date.now();
+      }
+    }
+
+    introScreen.addEventListener('click', () => {
+      if (finished) return;
+      if (!started) {
+        startWithGesture();
+      } else if (Date.now() - startedAt > 300) {
+        finish(); // skip
+      }
+    });
+
+    video.addEventListener('ended', finish);
+
+    // If the phone rotates from portrait -> landscape, start then
+    window.addEventListener('resize', () => setTimeout(showIntroIfLandscape, 200));
+    window.addEventListener('orientationchange', () => setTimeout(showIntroIfLandscape, 350));
+
+    // Wait a tiny bit so boot() / showScreen('main') finishes first
+    setTimeout(showIntroIfLandscape, 150);
+
+  } catch (err) {
+    // Never let intro break the game
+    console.warn('Intro skipped due to error:', err);
+    const introScreen = document.getElementById('introVideoScreen');
+    if (introScreen) introScreen.classList.remove('active');
+  }
+})();
