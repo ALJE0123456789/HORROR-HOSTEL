@@ -535,8 +535,7 @@ h2 {
 @media (hover: none) and (pointer: coarse) and (orientation: portrait) {
   #rotateWarning { display: flex !important; }
   #mainMenu, #howToScreen, #ghostSelect, #gameScreen, #winScreen, #overScreen,
-  #pauseScreen, #mobileControls, #fullscreenBtn, #scareLayer, #bsod, #hud,
-  #introVideoScreen {
+  #pauseScreen, #mobileControls, #fullscreenBtn, #scareLayer, #bsod, #hud {
     display: none !important;
   }
 }
@@ -807,59 +806,4 @@ body.touch-device.game-active #mobileControls {
     width: 80px !important;
     height: 80px !important;
   }
-}
-
-
-
-/* ============ INTRO VIDEO SCREEN (TRUE FULLSCREEN) ============ */
-#introVideoScreen.screen {
-  position: fixed !important;
-  inset: 0 !important;
-  width: 100vw !important;
-  height: 100vh !important;
-  height: 100dvh !important;
-  padding: 0 !important;
-  margin: 0 !important;
-  z-index: 99999 !important;
-  background: #000 !important;
-  overflow: hidden !important;
-  display: none;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-}
-
-#introVideoScreen.screen.active {
-  display: flex !important;
-}
-
-#introVideo {
-  position: absolute !important;
-  inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
-  max-width: none !important;
-  max-height: none !important;
-  object-fit: cover !important;   /* fills screen, crops tiny edges if aspect differs */
-  object-position: center center !important;
-  background: #000;
-  display: block;
-  pointer-events: none;
-}
-
-#introSkipHint {
-  position: absolute;
-  bottom: 20px;
-  right: 24px;
-  color: rgba(255, 255, 255, 0.6);
-  font-size: 13px;
-  letter-spacing: 1px;
-  z-index: 2;
-  pointer-events: none;
-  animation: fadePulse 1.6s infinite alternate;
-}
-
-@keyframes fadePulse {
-  from { opacity: 0.35; }
-  to   { opacity: 0.85; }
 }
