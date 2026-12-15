@@ -859,3 +859,171 @@ body.touch-device.game-active #mobileControls {
   pointer-events: none;
   text-shadow: 0 1px 4px #000;
 }
+
+
+
+/* ============ AUTH WIDGET & LEADERBOARD ============ */
+#authWidget {
+  position: fixed;
+  top: 14px;
+  left: 14px;
+  z-index: 10050;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-family: inherit;
+  transition: opacity 0.2s;
+}
+
+/* Hide auth widget during active gameplay so it never overlaps Day/Floor HUD */
+body.in-game #authWidget {
+  display: none;
+}
+
+.auth-btn {
+  background: rgba(20, 20, 35, 0.92);
+  color: #fff;
+  border: 2px solid #ff2d6a;
+  padding: 8px 14px;
+  border-radius: 8px;
+  font-size: 14px;
+  font-weight: bold;
+  cursor: pointer;
+  box-shadow: 0 0 16px rgba(255, 45, 106, 0.4);
+}
+
+.auth-btn:hover { background: rgba(255, 45, 106, 0.35); }
+
+#userProfile {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  background: rgba(15, 15, 25, 0.9);
+  border: 1px solid rgba(255, 255, 255, 0.18);
+  padding: 4px 10px 4px 4px;
+  border-radius: 999px;
+  color: #fff;
+  font-size: 13px;
+  font-weight: bold;
+}
+
+#userAvatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1px solid #ff2d6a;
+}
+
+#logoutBtn {
+  background: rgba(255, 45, 106, 0.25);
+  border: none;
+  color: #ff8fb1;
+  border-radius: 50%;
+  width: 22px;
+  height: 22px;
+  cursor: pointer;
+  font-size: 11px;
+}
+
+.fb-modal {
+  position: fixed;
+  inset: 0;
+  z-index: 10100;
+  background: rgba(0, 0, 0, 0.86);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 16px;
+}
+
+.fb-modal.active { display: flex; }
+
+.fb-modal-box {
+  width: 100%;
+  max-width: 520px;
+  max-height: 86vh;
+  overflow-y: auto;
+  background: #12121d;
+  border: 2px solid rgba(255, 45, 106, 0.5);
+  border-radius: 14px;
+  padding: 24px;
+  text-align: center;
+  color: #fff;
+  box-shadow: 0 0 40px rgba(255, 45, 106, 0.35);
+}
+
+.fb-sub { font-size: 12px; color: #aaa; margin: 6px 0 16px; }
+
+.lb-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px;
+  margin: 6px 0;
+  border-radius: 8px;
+  background: rgba(255, 255, 255, 0.05);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+  font-size: 14px;
+}
+
+.lb-row.me {
+  border-color: #5ffbc0;
+  background: rgba(95, 251, 192, 0.12);
+}
+
+.lb-left { display: flex; align-items: center; gap: 10px; text-align: left; }
+.lb-rank { font-weight: bold; color: #ffd166; width: 24px; }
+.lb-avatar { width: 26px; height: 26px; border-radius: 50%; }
+.lb-time { font-family: monospace; font-weight: bold; color: #5ffbc0; font-size: 15px; }
+
+#winTimeBox {
+  margin: 14px auto 6px;
+  padding: 12px;
+  border-radius: 10px;
+  background: rgba(95, 251, 192, 0.12);
+  border: 1px solid rgba(95, 251, 192, 0.4);
+  color: #5ffbc0;
+  font-size: 16px;
+  font-weight: bold;
+  max-width: 420px;
+}
+
+#saveTimeBtn {
+  margin-top: 8px;
+  padding: 8px 14px;
+  border-radius: 8px;
+  border: 1px solid #ff2d6a;
+  background: rgba(255, 45, 106, 0.25);
+  color: #fff;
+  font-weight: bold;
+  cursor: pointer;
+  font-family: inherit;
+  font-size: 13px;
+}
+
+#liveTimerHUD {
+  position: fixed;
+  top: 16px;
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  background: rgba(10, 10, 20, 0.72);
+  border: 1px solid rgba(255, 255, 255, 0.14);
+  padding: 6px 14px;
+  border-radius: 8px;
+  color: #ffd166;
+  font-family: monospace;
+  font-size: 15px;
+  font-weight: bold;
+  pointer-events: none;
+  display: none;
+  text-shadow: 0 1px 3px #000;
+}
+
+body.in-game #liveTimerHUD { display: block; }
+
+@media (max-height: 420px) {
+  #authWidget { top: 6px; left: 6px; transform: scale(0.85); transform-origin: top left; }
+  #liveTimerHUD { top: 6px; font-size: 13px; padding: 4px 10px; }
+}

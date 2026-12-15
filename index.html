@@ -5,6 +5,9 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>Haunted Hostel — 3AM</title>
   <link rel="stylesheet" href="style.css" />
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
 </head>
 <body>
 
@@ -16,6 +19,7 @@
     <p class="game-subtitle">3 AM. Your friends are dead.<br/>They're also <i>extremely</i> annoying.</p>
     <button class="menu-btn" id="playBtn">▶ PLAY</button>
     <button class="menu-btn secondary" id="howToBtn">HOW TO PLAY</button>
+    <button class="menu-btn secondary" id="leaderboardBtn">🏆 LEADERBOARD</button>
   </div>
 </div>
 
@@ -203,6 +207,26 @@
 <!-- ============ MOBILE SCRIPT (after game.js) ============ -->
 <script src="mobile.js" defer></script>
 
+<!-- ============ GOOGLE LOGIN WIDGET ============ -->
+<div id="authWidget">
+  <button id="googleLoginBtn" class="auth-btn">🔐 Sign in with Google</button>
+  <div id="userProfile" style="display:none;">
+    <img id="userAvatar" alt="" />
+    <span id="userName"></span>
+    <button id="logoutBtn" title="Logout">✕</button>
+  </div>
+</div>
+
+<!-- ============ LEADERBOARD MODAL ============ -->
+<div id="leaderboardModal" class="fb-modal">
+  <div class="fb-modal-box">
+    <h2>🏆 FASTEST ESCAPES</h2>
+    <p class="fb-sub">Top 10 players who escaped in minimum time</p>
+    <div id="leaderboardList">Loading...</div>
+    <button class="menu-btn secondary" id="closeLeaderboard">CLOSE</button>
+  </div>
+</div>
+
 
 <script type="importmap">
 {
@@ -222,6 +246,8 @@
 </div>
 
 <script type="module" src="game.js"></script>
+
+<script src="firebase-leaderboard.js" defer></script>
 
 </body>
 </html>
