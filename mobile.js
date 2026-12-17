@@ -221,6 +221,9 @@
     /* ---------------- FULLSCREEN ---------------- */
     const fsBtn = document.getElementById('fullscreenBtn');
     if (fsBtn) {
+      if (window.Capacitor) {
+        fsBtn.style.display = 'none';
+      }
       fsBtn.addEventListener('click', (e) => {
         e.preventDefault();
         if (!document.fullscreenElement) {

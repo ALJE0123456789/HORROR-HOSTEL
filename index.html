@@ -11,6 +11,20 @@
 </head>
 <body>
 
+  <a id="downloadApkBtn" class="apk-download-btn"
+   href="https://github.com/ALJE0123456789/HORROR-HOSTEL/releases/download/v1.0-beta/HostelHorrors-v1.0-beta.apk.apk"
+   download="HostelHorrors.apk"
+   target="_blank" rel="noopener">
+  ⬇️ Download APK
+</a>
+<script>
+  if (window.Capacitor) {
+    document.body.classList.add('native-app');
+  }
+</script>
+
+
+
 <!-- ============ MAIN MENU ============ -->
 <div id="mainMenu" class="screen active">
   <div class="menu-bg"></div>
@@ -204,6 +218,12 @@
 
 <!-- ============ FULLSCREEN BUTTON ============ -->
 <button id="fullscreenBtn" title="Toggle fullscreen">⛶</button>
+<script>
+  if (window.Capacitor) {
+    var fb = document.getElementById('fullscreenBtn');
+    if (fb) fb.style.display = 'none';
+  }
+</script>
 
 <!-- ============ MOBILE SCRIPT (after game.js) ============ -->
 <script src="mobile.js" defer></script>

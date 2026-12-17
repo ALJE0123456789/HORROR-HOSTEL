@@ -1272,3 +1272,52 @@ body.in-game #liveTimerHUD { display: block; }
   z-index: 10;
   pointer-events: none;
 }
+
+
+/* Top-right APK download button (website only) */
+.apk-download-btn {
+  position: fixed;
+  top: 14px;
+  right: 72px; /* leaves space for the fullscreen button on the right */
+  z-index: 10060;
+  background: linear-gradient(135deg, #5ffbc0, #33ccaa);
+  color: #05060a;
+  font-weight: bold;
+  font-size: 13px;
+  letter-spacing: 0.5px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  text-decoration: none;
+  border: 2px solid #1a8f6a;
+  box-shadow: 0 0 16px rgba(95, 251, 192, 0.5);
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  transition: transform 0.12s, box-shadow 0.12s;
+}
+
+.apk-download-btn:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 0 24px rgba(95, 251, 192, 0.9);
+}
+
+/* Hide the download button when the user is inside the 3D gameplay HUD */
+body.in-game .apk-download-btn {
+  display: none;
+}
+
+/* Hide inside the native Android app (they already have the app installed!) */
+body.native-app .apk-download-btn {
+  display: none;
+}
+
+@media (max-height: 420px) {
+  .apk-download-btn {
+    top: 6px;
+    right: 60px;
+    font-size: 11px;
+    padding: 6px 10px;
+    transform: scale(0.9);
+    transform-origin: top right;
+  }
+}

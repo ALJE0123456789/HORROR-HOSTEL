@@ -218,11 +218,38 @@
   const nameEl = document.getElementById('userName');
 
   async function signInGoogle() {
+    // 1) Inside the Android APK: use native Google Sign-In plugin via Capacitor
+    const nativeAuth =
+      (window.Capacitor &&
+        window.Capacitor.Plugins &&
+        window.Capacitor.Plugins.FirebaseAuthentication) ||
+      null;
+
+    if (nativeAuth && typeof nativeAuth.signInWithGoogle === "function") {
+      const res = await nativeAuth.signInWithGoogle();
+
+      const idToken =
+        (res && res.credential && res.credential.idToken) ||
+        (res && res.idToken) ||
+        null;
+
+      if (!idToken && res && res.user) {
+        updateAuthUI(res.user);
+        return;
+      }
+
+      if (!idToken) throw new Error("Native Google Sign-In returned no idToken");
+
+      const cred = firebase.auth.GoogleAuthProvider.credential(idToken);
+      await auth.signInWithCredential(cred);
+      return;
+    }
+
+    // 2) Web fallback (browser / desktop / Cloudflare): web Firebase login
     const provider = new firebase.auth.GoogleAuthProvider();
     try {
       await auth.signInWithPopup(provider);
     } catch (e) {
-      // Fallback for mobile / blocked popups
       await auth.signInWithRedirect(provider);
     }
   }
@@ -250,7 +277,11 @@
         await signInGoogle();
       } catch (e) {
         console.warn('Google login failed:', e);
-        alert('Google login failed. Make sure your domain is added in Firebase Auth -> Authorized domains.');
+        const errorMsg = (e && e.message) ? e.message : String(e);
+        if (errorMsg.includes('canceled') || errorMsg.includes('Cancelled') || errorMsg.includes('12501')) {
+          return; // User canceled sign-in prompt
+        }
+        alert('Google login failed: ' + errorMsg);
       }
     });
   }
