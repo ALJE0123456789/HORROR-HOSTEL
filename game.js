@@ -3568,3 +3568,53 @@ function ensureSolvablePlacement() {
     if (introScreen) introScreen.classList.remove('active');
   }
 })();
+
+
+
+/* ================================================================
+   SAFE BRIDGE FOR CUSTOM GHOSTS (appended at bottom)
+   Does not alter game logic. Used by custom-ghosts.js only.
+   ================================================================ */
+(function attachHostelBridge() {
+  try {
+    window.__HOSTEL_BRIDGE = {
+      get ghostDefs() { return typeof GHOST_DEFS !== 'undefined' ? GHOST_DEFS : null; },
+      get faceData() { return typeof faceData !== 'undefined' ? faceData : null; },
+      get selectedGhostIndices() { return typeof selectedGhostIndices !== 'undefined' ? selectedGhostIndices : null; },
+      setSelectedGhostIndices(arr) {
+        if (typeof selectedGhostIndices === 'undefined') return;
+        selectedGhostIndices.length = 0;
+        arr.forEach((i) => selectedGhostIndices.push(i));
+      },
+      setGhostImage(idx, url) {
+        if (typeof faceData === 'undefined' || !faceData) return;
+        try {
+          const loader = new THREE.TextureLoader();
+          const tex = loader.load(url, (t) => {
+            t.colorSpace = THREE.SRGBColorSpace;
+            t.needsUpdate = true;
+          });
+          tex.colorSpace = THREE.SRGBColorSpace;
+          if (faceData[idx]) {
+            faceData[idx].tex = tex;
+          } else {
+            faceData[idx] = { skin: '#d9a066', tex };
+          }
+        } catch (e) {
+          console.warn('setGhostImage failed:', e);
+        }
+      },
+      setGhostVoice(idx, url) {
+        if (typeof GHOST_DEFS === 'undefined' || !GHOST_DEFS[idx]) return;
+        try { GHOST_DEFS[idx].voice = url; } catch (e) {}
+      },
+      refreshGhostGrid() {
+        try {
+          if (typeof buildGhostSelection === 'function') buildGhostSelection();
+        } catch (e) {}
+      }
+    };
+  } catch (e) {
+    console.warn('Hostel bridge skipped:', e);
+  }
+})();
