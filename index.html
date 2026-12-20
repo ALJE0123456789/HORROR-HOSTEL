@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
   <title>Haunted Hostel — 3AM</title>
   <link rel="stylesheet" href="style.css" />
+  <link rel="preload" as="video" href="assets/intro.mp4" type="video/mp4">
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
@@ -23,10 +24,27 @@
   }
 </script>
 
+<!-- Instant boot splash (0ms, hides black screen) -->
+<div id="bootSplash">
+  <img src="assets/intro_poster.jpg" alt="Hostel Horrors" />
+</div>
+
+<!-- Intro video overlay -->
+<div id="introVideoScreen" class="screen active">
+  <video id="introVideo"
+         playsinline
+         webkit-playsinline
+         preload="auto"
+         disablepictureinpicture
+         poster="assets/intro_poster.jpg">
+    <source src="assets/intro.mp4" type="video/mp4" />
+  </video>
+  <div id="introSkipHint">Tap to Skip</div>
+</div>
 
 
 <!-- ============ MAIN MENU ============ -->
-<div id="mainMenu" class="screen active">
+<div id="mainMenu" class="screen">
   <div class="menu-bg"></div>
   <div class="menu-content">
     <h1 class="game-title">HOSTEL<br/>HORRORS</h1>

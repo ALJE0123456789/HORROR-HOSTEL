@@ -3618,3 +3618,110 @@ function ensureSolvablePlacement() {
     console.warn('Hostel bridge skipped:', e);
   }
 })();
+
+/* ================================================================
+   PRO INTRO PLAYER — instant splash, muted-autoplay fallback, skip
+   ================================================================ */
+(function initProIntro() {
+  const splash = document.getElementById('bootSplash');
+  const introScreen = document.getElementById('introVideoScreen');
+  const video = document.getElementById('introVideo');
+  const hint = document.getElementById('introSkipHint');
+
+  if (!introScreen || !video) {
+    if (splash) splash.classList.add('hide');
+    return;
+  }
+
+  let started = false;
+  let finished = false;
+
+  function hideSplash() {
+    if (splash && !splash.classList.contains('hide')) {
+      splash.classList.add('hide');
+      setTimeout(() => { if (splash) splash.remove(); }, 450);
+    }
+  }
+
+  function finishIntro() {
+    if (finished) return;
+    finished = true;
+    try { video.pause(); } catch (e) {}
+    introScreen.classList.add('fade-out');
+    setTimeout(() => {
+      introScreen.classList.remove('active', 'fade-out');
+      hideSplash();
+      if (typeof showScreen === 'function') showScreen('main');
+    }, 350);
+  }
+
+  function startPlayback() {
+    if (started || finished) return;
+    started = true;
+
+    // Make sure menu isn't visible behind
+    document.querySelectorAll('.screen').forEach((s) => {
+      if (s !== introScreen) s.classList.remove('active');
+    });
+    introScreen.classList.add('active');
+
+    // Try unmuted first
+    video.muted = false;
+    const p = video.play();
+    if (p && p.catch) {
+      p.catch(() => {
+        // Blocked by autoplay policy -> play muted immediately (no play button!)
+        video.muted = true;
+        video.play().catch(() => {
+          // If even muted fails, wait for tap
+          started = false;
+          if (hint) hint.textContent = 'Tap to Start';
+        });
+      });
+    }
+
+    hideSplash();
+  }
+
+  // Preload first frame / metadata
+  video.load();
+
+  // Wait for enough data or short timeout so splash doesn't hang
+  const startTimer = setTimeout(startPlayback, 250);
+
+  video.addEventListener('canplay', () => {
+    clearTimeout(startTimer);
+    startPlayback();
+  }, { once: true });
+
+  video.addEventListener('error', () => {
+    clearTimeout(startTimer);
+    finishIntro();
+  }, { once: true });
+
+  video.addEventListener('ended', finishIntro);
+
+  // Click: if not started -> start with gesture (allows sound), else skip
+  introScreen.addEventListener('click', () => {
+    if (!started) {
+      startPlayback();
+    } else {
+      finishIntro();
+    }
+  });
+
+  // Rotate warning awareness (portrait mobile)
+  function isPortraitBlocked() {
+    const rw = document.getElementById('rotateWarning');
+    return rw && getComputedStyle(rw).display !== 'none';
+  }
+  if (isPortraitBlocked()) {
+    introScreen.classList.remove('active');
+    const waitRotate = setInterval(() => {
+      if (!isPortraitBlocked()) {
+        clearInterval(waitRotate);
+        startPlayback();
+      }
+    }, 300);
+  }
+})();
