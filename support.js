@@ -7,7 +7,7 @@
 (function () {
   'use strict';
 
-  // ⚠️ EDIT THESE VALUES WITH YOUR REAL DETAILS ⚠️
+  // VALUES WITH YOUR REAL DETAILS 
   const CONFIG = {
     upiId: 'aadhiljunise134689@oksbi',                 
     payeeName: 'Aadhil Junise',             
