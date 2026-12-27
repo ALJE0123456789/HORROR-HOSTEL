@@ -39,7 +39,8 @@
     }
 
     /* ---------------- TOUCH LOOK (Bound directly to Canvas) ---------------- */
-    const LOOK_SENS = 0.004; // Adjusted for mobile
+    const BASE_SENS = 0.004;            // scaled by the 'Look speed' slider in the pause menu
+    const sens = () => BASE_SENS * ((api.settings && api.settings.look) || 1);
     const MAX_PITCH = Math.PI / 2 - 0.06;
     let lookId = null, lastX = 0, lastY = 0;
 
@@ -68,8 +69,8 @@
           lastX = t.clientX;
           lastY = t.clientY;
 
-          camera.rotation.y -= dx * LOOK_SENS;
-          camera.rotation.x -= dy * LOOK_SENS;
+          camera.rotation.y -= dx * sens();
+          camera.rotation.x -= dy * sens();
           camera.rotation.x = Math.max(-MAX_PITCH, Math.min(MAX_PITCH, camera.rotation.x));
           
           e.preventDefault(); // Prevents the screen from bouncing
@@ -207,16 +208,7 @@
       btnCrouch.addEventListener('click', (e) => { e.preventDefault(); toggleCrouch(); });
     }
 
-    /* ---------------- CHECKLIST via OBJECTIVE BOX ---------------- */
-    const hudTopLeft = document.getElementById('hudTopLeft');
-    if (hudTopLeft) {
-      hudTopLeft.addEventListener('touchstart', (e) => {
-        e.preventDefault();
-        e.stopPropagation();
-        fireKey('Tab', 'Tab');
-      }, { passive: false });
-      hudTopLeft.addEventListener('click', () => fireKey('Tab', 'Tab'));
-    }
+    /* checklist: the 📋 button in the top bar (index.html) is wired in game.js */
 
     /* ---------------- FULLSCREEN ---------------- */
     const fsBtn = document.getElementById('fullscreenBtn');
@@ -262,14 +254,14 @@
     });
     window.addEventListener('blur', releaseAllMobileKeys);
     
-    // Prevent double-tap zoom
+    // Prevent double-tap zoom — ONLY on the 3D view, so buttons and menus never lose a tap
     let lastTap = 0;
     document.addEventListener('touchend', (e) => {
       const now = Date.now();
-      if (now - lastTap < 300) e.preventDefault();
+      if (e.target && e.target.tagName === 'CANVAS' && now - lastTap < 300) e.preventDefault();
       lastTap = now;
     }, { passive: false });
-    
+
     document.addEventListener('contextmenu', (e) => e.preventDefault());
   }
 })();

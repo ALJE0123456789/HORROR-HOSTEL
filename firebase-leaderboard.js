@@ -24,7 +24,7 @@
     db = firebase.firestore();
   } catch (e) {
     console.warn('Firebase init skipped:', e);
-    return;
+    auth = null; db = null;   // the run timer + pause button must still work offline
   }
 
   /* ---------- INJECT LIVE TIMER HUD SAFELY ---------- */
@@ -33,7 +33,8 @@
     timerEl = document.createElement('div');
     timerEl.id = 'liveTimerHUD';
     timerEl.textContent = '⏱️ 00:00';
-    document.body.appendChild(timerEl);
+    const bar = document.getElementById('topCenter');          // pause button lives next to the timer
+    if (bar) bar.insertBefore(timerEl, bar.firstChild); else document.body.appendChild(timerEl);
   } catch (e) {}
 
   /* ---------- RUN TIMER (watches screens, pauses on pause/modal) ---------- */
@@ -208,6 +209,19 @@
         boxEl.appendChild(note);
       }
     }
+  }
+
+  /* ---------- no Firebase (offline / blocked): leaderboard says so, rest of game unaffected ---------- */
+  if (!auth) {
+    const b = document.getElementById('leaderboardBtn');
+    const m = document.getElementById('leaderboardModal');
+    const l = document.getElementById('leaderboardList');
+    const c = document.getElementById('closeLeaderboard');
+    if (b && m && l) {
+      b.addEventListener('click', () => { m.classList.add('active'); l.innerHTML = '<p style="color:#ff6b8a;">The leaderboard needs an internet connection.</p>'; });
+      if (c) c.addEventListener('click', () => m.classList.remove('active'));
+    }
+    return;
   }
 
   /* ---------- GOOGLE AUTH ---------- */

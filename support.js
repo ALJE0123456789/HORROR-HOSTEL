@@ -17,15 +17,7 @@
     supportLink2Text: '🌐 My Portfolio / Contact'
   };
 
-  // Auto-disable inside native app wrapper (so it never appears in Play Store build)
-  const isNativeApp =
-    typeof window !== 'undefined' &&
-    (window.Capacitor || window.cordova || window.navigator.standalone);
-  if (isNativeApp) {
-    const btn = document.getElementById('supportBtn');
-    if (btn) btn.style.display = 'none';
-    return;
-  }
+  // The support button now shows on the website AND inside the app.
 
   const supportBtn = document.getElementById('supportBtn');
   const modal = document.getElementById('supportModal');

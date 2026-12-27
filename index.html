@@ -2,11 +2,10 @@
 <html lang="en">
 <head>
   <meta charset="UTF-8" />
-  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover" />
   <title>Haunted Hostel — 3AM</title>
   <link rel="stylesheet" href="style.css" />
-  <link rel="preload" as="video" href="assets/intro.mp4" type="video/mp4">
-  <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
+    <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-app.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-auth.js"></script>
   <script src="https://www.gstatic.com/firebasejs/8.10.1/firebase-firestore.js"></script>
 </head>
@@ -47,7 +46,7 @@
 <div id="mainMenu" class="screen">
   <div class="menu-bg"></div>
   <div class="menu-content">
-    <h1 class="game-title">HOSTEL<br/>HORRORS</h1>
+    <h1 class="game-title">HOSTEL<br/> HORRORS</h1>
     <p class="game-subtitle">3 AM. Your friends are dead.<br/>They're also <i>extremely</i> annoying.</p>
     <button class="menu-btn" id="playBtn">▶ PLAY</button>
     <button class="menu-btn secondary" id="howToBtn">HOW TO PLAY</button>
@@ -66,6 +65,7 @@
       <li><b>G</b> — drop item (noisy!) &nbsp;·&nbsp; <b>F</b> — torch on/off</li>
       <li><b>Shift</b> — run (loud) &nbsp;·&nbsp; <b>C</b> — crouch (silent)</li>
       <li><b>Tab</b> — checklist &nbsp;·&nbsp; <b>Esc / P</b> — pause</li>
+      <li class="touch-only"><b>Phone</b> — left stick moves · drag the screen to look · <b>✋</b> uses · <b>📋</b> checklist · <b>⏸</b> pauses</li>
       <li>You carry only <b>one item</b> at a time</li>
       <li>Find keys and tools, open locked rooms, escape the house, then open the <b>GATE</b></li>
       <li>Ghosts <b>see and hear</b> you, open doors and climb stairs</li>
@@ -81,16 +81,21 @@
   <div class="menu-content wide">
     <h2>CHOOSE YOUR HAUNTING</h2>
     <p class="subtitle">Select who will hunt you tonight. At least 1, up to 6.</p>
-    <div class="ghost-grid" id="ghostGrid"></div>
-    <div class="selection-info"><span id="selectedCount">Selected: 3</span></div>
-    <div class="diff-row">
-      <button class="diff-btn" data-diff="easy">EASY · 7 days</button>
-      <button class="diff-btn active" data-diff="normal">NORMAL · 5 days</button>
-      <button class="diff-btn" data-diff="hard">HARD · 3 days</button>
+    <div class="ghost-scroll">
+      <div class="ghost-grid" id="ghostGrid"></div>
     </div>
-    <div class="button-row">
-      <button class="menu-btn secondary" id="ghostBack">BACK</button>
-      <button class="menu-btn" id="ghostStart">START HAUNTING</button>
+    <p class="ghost-unlock-hint">📷 Photo · 🎤 Voice — use your own friends' pictures &amp; voice clips on any ghost</p>
+    <div class="selection-info"><span id="selectedCount">Selected: 3</span> <span id="ghostMsg"></span></div>
+    <div class="ghost-footer">
+      <div class="diff-row">
+        <button class="diff-btn" data-diff="easy">EASY<small> · 7 days</small></button>
+        <button class="diff-btn active" data-diff="normal">NORMAL<small> · 5 days</small></button>
+        <button class="diff-btn" data-diff="hard">HARD<small> · 3 days</small></button>
+      </div>
+      <div class="button-row">
+        <button class="menu-btn secondary" id="ghostBack">BACK</button>
+        <button class="menu-btn" id="ghostStart">START HAUNTING</button>
+      </div>
     </div>
   </div>
 </div>
@@ -128,10 +133,12 @@
   <div id="elevatorPanel" class="modal">
     <div class="box lift">
       <h3>ELEVATOR</h3>
-      <button data-floor="3"><b>3</b><span>Floor 3</span></button>
-      <button data-floor="2"><b>2</b><span>Floor 2</span></button>
-      <button data-floor="1"><b>1</b><span>Floor 1</span></button>
-      <button data-floor="0"><b>G</b><span>Ground</span></button>
+      <div class="floors">
+        <button data-floor="3"><b>3</b><span>Floor 3</span></button>
+        <button data-floor="2"><b>2</b><span>Floor 2</span></button>
+        <button data-floor="1"><b>1</b><span>Floor 1</span></button>
+        <button data-floor="0"><b>G</b><span>Ground</span></button>
+      </div>
       <button class="close" data-close>CLOSE</button>
     </div>
   </div>
@@ -178,9 +185,17 @@
   <div id="pauseScreen" class="screen">
     <div class="menu-content">
       <h2>PAUSED</h2>
-      <button class="menu-btn" id="resumeBtn">RESUME</button>
-      <button class="menu-btn secondary" id="restartBtn">RESTART</button>
-      <button class="menu-btn secondary" id="quitBtn">QUIT TO MENU</button>
+      <div class="pause-buttons">
+        <button class="menu-btn" id="resumeBtn">▶ RESUME</button>
+        <button class="menu-btn secondary" id="restartBtn">↻ RESTART</button>
+        <button class="menu-btn secondary" id="quitBtn">⌂ MENU</button>
+      </div>
+      <div class="settings">
+        <label>🎵 Music <input type="range" id="setMusic" min="0" max="100" /></label>
+        <label>🔊 Sound <input type="range" id="setSfx" min="0" max="100" /></label>
+        <label class="touch-only">👀 Look speed <input type="range" id="setLook" min="40" max="220" /></label>
+        <button type="button" class="menu-btn secondary mini" id="setGfx">🖼️ Graphics</button>
+      </div>
     </div>
   </div>
 </div>
@@ -232,6 +247,12 @@
       <button class="mob-btn big"   id="btnInteract" aria-label="Interact">✋</button>
     </div>
   </div>
+</div>
+
+<!-- ============ TOP BAR: timer · pause · checklist ============ -->
+<div id="topCenter">
+  <button id="pauseBtn" type="button" aria-label="Pause" title="Pause (Esc)">⏸</button>
+  <button id="journalBtn" type="button" aria-label="Checklist">📋</button>
 </div>
 
 <!-- ============ FULLSCREEN BUTTON ============ -->
@@ -310,14 +331,6 @@
   }
 }
 </script>
-
-<!-- ============ INTRO VIDEO OVERLAY ============ -->
-<div id="introVideoScreen" class="screen">
-  <video id="introVideo" playsinline preload="auto">
-    <source src="assets/intro.mp4" type="video/mp4" />
-  </video>
-  <div id="introSkipHint">Tap / Click to Skip</div>
-</div>
 
 <script type="module" src="game.js"></script>
 

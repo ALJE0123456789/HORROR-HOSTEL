@@ -40,6 +40,18 @@ const DIFFICULTY = {
 
 /* face = [centre x, centre y, width, height] as fractions of the photo, then tilt in degrees.
    If you replace a photo, adjust these numbers so the box covers only the face. */
+/* ---- device + saved settings ---- */
+const IS_TOUCH = matchMedia('(hover: none) and (pointer: coarse)').matches ||
+  (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
+const SETTINGS = { music: 1, sfx: 1, look: 1, gfx: IS_TOUCH ? 'med' : 'high' };
+const GFX_RATIO = { low: 0.75, med: 1, high: 1.5 };
+function loadSettings() {
+  try { Object.assign(SETTINGS, JSON.parse(localStorage.getItem('hh_settings') || '{}')); } catch (e) { /* private mode */ }
+  if (!GFX_RATIO[SETTINGS.gfx]) SETTINGS.gfx = IS_TOUCH ? 'med' : 'high';
+}
+function saveSettings() { try { localStorage.setItem('hh_settings', JSON.stringify(SETTINGS)); } catch (e) { /* ignore */ } }
+function buzz(p) { if (IS_TOUCH && navigator.vibrate) { try { navigator.vibrate(p); } catch (e) { /* ignore */ } } }
+
 const GHOST_DEFS = [
   { name: 'AADHIL', color: '#ff3355', img: 'assets/aadhil.png', voice: 'assets/aadhil_voice.mp3',
     face: [0.430, 0.450, 0.143, 0.165, 0],
@@ -74,6 +86,7 @@ let renderer, scene, camera, controls, clock;
 let flashLight, scareLight, hemiLight, ambientLight;
 let lightPool = [];
 let difficulty = 'normal';
+GHOST_DEFS.forEach((d) => { d.defaultImg = d.img; d.defaultVoice = d.voice; d.custom = false; d.customVoice = false; });
 let selectedGhostIndices = [0, 1, 2];
 
 const S = {
@@ -106,6 +119,7 @@ const screens = {
 function showScreen(name) {
   Object.values(screens).forEach((s) => s && s.classList.remove('active'));
   if (screens[name]) screens[name].classList.add('active');
+  document.body.classList.toggle('in-game', name === 'game');
 }
 
 const rand = (a, b) => a + Math.random() * (b - a);
@@ -137,53 +151,6 @@ function toast(msg, sec = 2.8) {
    ================================================================ */
 let audioCtx = null, audioMaster = null, noiseBuf = null;
 let chaseGain = null, genGain = null, genNodes = [];
-/* ================================================================
-   BACKGROUND MUSIC
-   ================================================================ */
-let bgMusic = null;
-let bgmSource = null;
-let bgmGain = null;
-
-function startBGM() {
-  if (!bgMusic) {
-    bgMusic = new Audio('assets/background.mp3');
-    bgMusic.loop = true;
-    bgMusic.preload = 'auto';
-
-    if (audioCtx && audioMaster) {
-      bgmGain = audioCtx.createGain();
-      bgmGain.gain.value = 0.45;
-      bgmSource = audioCtx.createMediaElementSource(bgMusic);
-      bgmSource.connect(bgmGain);
-      bgmGain.connect(audioMaster);
-    }
-  }
-  // restart from beginning on a fresh run
-  try { bgMusic.currentTime = 0; } catch (e) {}
-  bgMusic.play().catch(() => {});
-}
-
-function stopBGM() {
-  if (!bgMusic) return;
-  bgMusic.pause();
-  try { bgMusic.currentTime = 0; } catch (e) {}
-}
-
-function pauseBGM() {
-  if (bgMusic) bgMusic.pause();
-}
-
-function resumeBGM() {
-  if (bgMusic) bgMusic.play().catch(() => {});
-}
-
-function setBGMVolume(v) {
-  if (!bgmGain || !audioCtx) return;
-  bgmGain.gain.setTargetAtTime(v, audioCtx.currentTime, 0.15);
-}
-
-
-
 
 function initAudio() {
   if (audioCtx) { if (audioCtx.state === 'suspended') audioCtx.resume(); return; }
@@ -191,7 +158,7 @@ function initAudio() {
   if (!AC) return;
   audioCtx = new AC();
   audioMaster = audioCtx.createGain();
-  audioMaster.gain.value = 0.7;
+  audioMaster.gain.value = 0.7 * SETTINGS.sfx;
   audioMaster.connect(audioCtx.destination);
 
   noiseBuf = audioCtx.createBuffer(1, audioCtx.sampleRate, audioCtx.sampleRate);
@@ -230,8 +197,6 @@ function initAudio() {
   cf.type = 'lowpass'; cf.frequency.value = 900;
   pulse.connect(cf); cf.connect(chaseGain); chaseGain.connect(audioMaster);
 }
-
-
 
 function tone(freq, dur, type = 'sine', vol = 0.2, delay = 0, slideTo = null) {
   if (!audioCtx) return;
@@ -313,7 +278,7 @@ function playVoice(idx, vol, fallback) {
   const def = GHOST_DEFS[idx];
   try {
     const a = new Audio(def.voice);
-    a.volume = clamp(vol, 0, 1);
+    a.volume = clamp(vol * SETTINGS.sfx, 0, 1);
     a.playbackRate = 0.85;
     activeVoices.add(a);
     a.onended = () => activeVoices.delete(a);
@@ -321,6 +286,44 @@ function playVoice(idx, vol, fallback) {
   } catch (e) { if (fallback) fallback(); }
 }
 function stopVoices() { activeVoices.forEach((a) => a.pause()); activeVoices.clear(); }
+function applyVolumes() { if (audioMaster) audioMaster.gain.value = 0.7 * SETTINGS.sfx; }
+
+/* ---------- background music: assets/background.mp3 (ducks while a ghost chases you) ---------- */
+let bgMusic = null, bgmVol = 0, bgmWanted = false;
+function startBGM() {
+  bgmWanted = true;
+  try {
+    if (!bgMusic) {
+      bgMusic = new Audio('assets/background.mp3');
+      bgMusic.loop = true;
+      bgMusic.preload = 'auto';
+      bgMusic.addEventListener('error', () => { bgmWanted = false; });
+    }
+    try { bgMusic.currentTime = 0; } catch (e) { /* not loaded yet */ }
+    bgmVol = 0.45 * SETTINGS.music;
+    bgMusic.volume = clamp(bgmVol, 0, 1);
+    const p = bgMusic.play();
+    if (p && p.catch) p.catch(() => {});
+  } catch (e) { /* no music file: game still works */ }
+}
+function stopBGM() {
+  bgmWanted = false;
+  if (!bgMusic) return;
+  bgMusic.pause();
+  try { bgMusic.currentTime = 0; } catch (e) { /* ignore */ }
+}
+function pauseBGM() { if (bgMusic) bgMusic.pause(); }
+function resumeBGM() {
+  if (!bgMusic || !bgmWanted) return;
+  const p = bgMusic.play();
+  if (p && p.catch) p.catch(() => {});
+}
+function updateBGM(dt, chasing) {
+  if (!bgMusic || !bgmWanted) return;
+  const target = (chasing ? 0.12 : 0.45) * SETTINGS.music;
+  bgmVol += (target - bgmVol) * Math.min(1, dt * 3);
+  bgMusic.volume = clamp(bgmVol, 0, 1);
+}
 
 function startGeneratorSound() {
   if (!audioCtx || genGain) return;
@@ -1727,6 +1730,7 @@ function spawnItems() {
       if (free.length) { chosen = pick(free); break; }
     }
     used.push(chosen);
+    item.roomId = rooms.find((r) => r.spots.includes(chosen))?.id;
     placeItem(item, chosen.clone().setY(chosen.y + restOf(id)));
   }
   const gk = createItem('gatekey');
@@ -1742,6 +1746,23 @@ function spawnItems() {
 /* ---------------- HOLDING ---------------- */
 let heldHolder = null;
 
+/* Soft-lock guard: the items that OPEN locked things must never sit inside a locked or boarded room. */
+function ensureSolvablePlacement() {
+  const roomOf = (rid) => rooms.find((r) => r.id === rid);
+  const locked = (r) => !r || !r.door || r.door.lock || r.door.planks;
+  const usable = () => rooms.filter((r) => !locked(r) && r.spots.length);
+  const taken = Object.values(items).filter((i) => i.state === 'world').map((i) => i.group.position);
+  for (const id of ['hammer', 'fuse', 'phone', 'charger', 'idcard', 'bluekey']) {
+    const it = items[id];
+    if (!it || it.state !== 'world' || !locked(roomOf(it.roomId))) continue;
+    const pool = usable().sort(() => Math.random() - 0.5);
+    for (const r of pool) {
+      const spot = r.spots.find((s) => !taken.some((t) => t.distanceTo(s) < 0.45));
+      if (spot) { it.roomId = r.id; placeItem(it, spot.clone().setY(spot.y + restOf(id))); break; }
+    }
+  }
+}
+
 function setHeld(id) {
   S.held = id;
   heldHolder.clear();
@@ -1755,6 +1776,7 @@ function setHeld(id) {
 
 function pickUp(item) {
   if (item.state !== 'world') return;
+  buzz(25);
   const spotPos = item.group.position.clone();
   item.group.removeFromParent();
   if (S.held) placeItem(items[S.held], spotPos.clone().setY(spotPos.y - restOf(item.id) + restOf(S.held)));
@@ -1983,12 +2005,38 @@ const faceData = [];
 /* where on the face crop to sample skin colour (avoids phone / hair) */
 const SKIN_AT = { MUTHALIB: [[0.3, 0.6], [0.72, 0.6], [0.5, 0.48]], SHIFANA: [[0.36, 0.13], [0.5, 0.1], [0.64, 0.13]] };
 
-function makeFace(img, def) {
+/* guess where the face is in a photo the player uploaded (full-body cut-out, half body, portrait or close-up) */
+function guessFaceBox(img) {
+  const w = img.width, h = img.height;
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = Math.max(8, Math.round(64 * h / w));
+  const x = c.getContext('2d');
+  x.drawImage(img, 0, 0, c.width, c.height);
+  let l = 0, r = c.width - 1, t = 0, b = c.height - 1;
+  try {
+    const d = x.getImageData(0, 0, c.width, c.height).data;
+    let hasAlpha = false, L = c.width, R = 0, T = c.height, B = 0;
+    for (let yy = 0; yy < c.height; yy++) for (let xx = 0; xx < c.width; xx++) {
+      const a = d[(yy * c.width + xx) * 4 + 3];
+      if (a < 250) hasAlpha = true;
+      if (a > 40) { L = Math.min(L, xx); R = Math.max(R, xx); T = Math.min(T, yy); B = Math.max(B, yy); }
+    }
+    if (hasAlpha && R > L && B > T) { l = L; r = R; t = T; b = B; }
+  } catch (e) { /* keep whole image */ }
+  const sx = w / c.width, sy = h / c.height;
+  const bx = l * sx, bw = (r - l + 1) * sx, by = t * sy, bh = (b - t + 1) * sy;
+  const sa = bh / bw;
+  const [fhK, cyK] = sa <= 1.1 ? [0.8, 0.46] : sa <= 1.45 ? [0.5, 0.38] : sa <= 1.9 ? [0.28, 0.2] : [0.14, 0.09];
+  const fhPx = fhK * bh, fwPx = Math.min(fhPx * 0.8, bw);
+  return [(bx + bw / 2) / w, (by + cyK * bh) / h, fwPx / w, fhPx / h, 0];
+}
+
+function makeFace(img, def, box = def.face, custom = false) {
   const c = document.createElement('canvas');
   c.width = 256; c.height = 320;
   const x = c.getContext('2d');
   if (img) {
-    const [fx, fy, fw, fh, tilt] = def.face;
+    const [fx, fy, fw, fh, tilt] = box;
     x.save();
     x.translate(128, 160);
     x.scale(256 / (fw * img.width), 320 / (fh * img.height));
@@ -2007,7 +2055,7 @@ function makeFace(img, def) {
   let skin = 'rgb(160,110,88)';
   try {
     const sum = [0, 0, 0]; let n = 0;
-    for (const [u, v] of SKIN_AT[def.name] || [[0.28, 0.62], [0.72, 0.62], [0.5, 0.45]]) {
+    for (const [u, v] of (!custom && SKIN_AT[def.name]) || [[0.28, 0.62], [0.72, 0.62], [0.5, 0.45]]) {
       const d = x.getImageData(u * 256 - 6, v * 320 - 6, 12, 12).data;
       for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { sum[0] += d[i]; sum[1] += d[i + 1]; sum[2] += d[i + 2]; n++; }
     }
@@ -2028,10 +2076,22 @@ function makeFace(img, def) {
 function loadFaces() {
   return Promise.all(GHOST_DEFS.map((def, i) => new Promise((resolve) => {
     const img = new Image();
-    img.onload = () => { faceData[i] = makeFace(img, def); resolve(); };
+    const url = def.img;
+    img.onload = () => { if (url === def.img) faceData[i] = makeFace(img, def, def.custom ? guessFaceBox(img) : def.face, def.custom); resolve(); };
     img.onerror = () => { faceData[i] = makeFace(null, def); resolve(); };
     img.src = def.img;
   })));
+}
+
+/* called by custom-ghosts.js when the player picks their own photo (or resets it) */
+function setCustomFace(idx, url) {
+  const def = GHOST_DEFS[idx];
+  if (!def || !url) return;
+  def.custom = url !== def.defaultImg;
+  def.img = url;
+  const img = new Image();
+  img.onload = () => { faceData[idx] = makeFace(img, def, def.custom ? guessFaceBox(img) : def.face, def.custom); };
+  img.src = url;
 }
 
 /* a sphere with only the triangles keep(x,y,z) accepts — used for hair and hijab */
@@ -2620,6 +2680,7 @@ function updateGhost(g, dt) {
 /* ---------------- JUMPSCARE ---------------- */
 function onCaught(g) {
   if (S.scare || S.over) return;
+  buzz([180, 60, 320]);
   if (S.modal) closeModal();
   if (S.hiding) exitHide();
   const dx = g.pos.x - camera.position.x, dz = g.pos.z - camera.position.z;
@@ -2820,7 +2881,8 @@ function findFocus() {
 
 function updatePrompt() {
   S.focus = findFocus();
-  const text = S.scare || S.modal ? null : S.hiding ? 'Press <b>E</b> to come out' : S.focus ? S.focus.text : inCabin() ? 'Press <b>E</b> to choose a floor' : null;
+  let text = S.scare || S.modal ? null : S.hiding ? 'Press <b>E</b> to come out' : S.focus ? S.focus.text : inCabin() ? 'Press <b>E</b> to choose a floor' : null;
+  if (text && IS_TOUCH) text = text.replace(/Press <b>E<\/b>/g, 'Tap <b>✋</b>');
   const p = $('prompt');
   if (text && p.innerHTML !== text) p.innerHTML = text;
   p.classList.toggle('on', !!text);
@@ -2839,12 +2901,14 @@ function interact() {
    ================================================================ */
 function lockPointer() {
   if (!renderer || controls.isLocked) return;
+  if (IS_TOUCH) { controls.isLocked = true; return; }   // phones have no pointer lock: touch-look is handled by mobile.js
   try {
     const r = renderer.domElement.requestPointerLock();
     if (r && r.catch) r.catch(() => {});
   } catch (e) { /* the "click to look" hint stays up */ }
 }
 function unlockPointer() {
+  if (IS_TOUCH) { controls.isLocked = false; return; }
   if (controls.isLocked) { S.expectUnlock = true; document.exitPointerLock(); }
 }
 
@@ -2854,11 +2918,11 @@ function openModal(name) {
   $(name).classList.add('on');
   unlockPointer();
 }
-function closeModal() {
+function closeModal(keepUnlocked) {
   if (!S.modal) return;
   $(S.modal).classList.remove('on');
   S.modal = null;
-  lockPointer();
+  if (!keepUnlocked) lockPointer();
 }
 
 function openNote(title, body) {
@@ -2901,8 +2965,9 @@ function setPaused(p) {
   S.paused = p;
   keys = {};
   $('pauseScreen').classList.toggle('active', p);
-  if (p) { unlockPointer(); stopVoices(); if (audioCtx) audioCtx.suspend(); pauseBGM();}
-  else { if (audioCtx) audioCtx.resume(); lockPointer(); resumeBGM();}
+  document.body.classList.toggle('is-paused', p);
+  if (p) { unlockPointer(); stopVoices(); pauseBGM(); if (audioCtx) audioCtx.suspend(); }
+  else { if (audioCtx) audioCtx.resume(); lockPointer(); resumeBGM(); }
 }
 
 function showDay(title, sub) {
@@ -2935,6 +3000,7 @@ function nextDay() {
 let endTimer = null;
 function endGame() {
   S.over = true;
+  document.body.classList.add('is-over');
   if (S.modal) closeModal();
   unlockPointer();
   stopVoices();
@@ -2945,6 +3011,7 @@ function endGame() {
 }
 function loseGame() {
   endGame();
+  stopBGM();
   $('bsod').classList.add('on');
   endTimer = setTimeout(() => { $('bsod').classList.remove('on'); showScreen('over'); }, 4000);
 }
@@ -2977,6 +3044,7 @@ function buildWorld() {
   buildNotes();
   buildStation();
   spawnItems();
+  ensureSolvablePlacement();
   items.biryani.home = items.biryani.group.position.clone();
   flushBatches();
   buildNav();
@@ -2984,7 +3052,6 @@ function buildWorld() {
 
 function startGame() {
   initAudio();
-  startBGM();
   clearTimeout(endTimer);
   stopGeneratorSound();
   stopVoices();
@@ -2994,13 +3061,13 @@ function startGame() {
     code: Array.from({ length: 4 }, () => Math.floor(rand(1, 10))).join(''),
   });
   keys = {};
+  document.body.classList.remove('is-paused', 'is-over');
   ['noteView', 'keypad', 'elevatorPanel', 'journal', 'scareLayer', 'bsod', 'dayScreen'].forEach((id) => $(id).classList.remove('on'));
   $('pauseScreen').classList.remove('active');
   $('hideOverlay').className = '';
   scareLight.intensity = 0;
 
   buildWorld();
-  ensureSolvablePlacement();
   respawnPlayer();
   spawnGhosts();
   setHeld(null);
@@ -3012,11 +3079,19 @@ function startGame() {
   showDay('DAY 1', 'It is 3 AM. Get out of the hostel. Read the note on your door.');
   clock.getDelta();
   lockPointer();
+  startBGM();
+  requestWake();
+}
+
+let wakeLock = null;
+async function requestWake() {
+  try { if (IS_TOUCH && navigator.wakeLock && S.playing && !wakeLock) { wakeLock = await navigator.wakeLock.request('screen'); wakeLock.addEventListener('release', () => { wakeLock = null; }); } } catch (e) { /* not supported */ }
 }
 
 function quitToMenu() {
-  stopBGM();
   S.playing = false; S.paused = false; S.over = false;
+  document.body.classList.remove('is-paused', 'is-over');
+  stopBGM();
   clearTimeout(endTimer);
   unlockPointer();
   stopVoices();
@@ -3147,30 +3222,24 @@ function update(dt) {
   heldHolder.visible = !S.hiding && !S.scare;
   heldHolder.position.y = -0.22 + Math.sin(S.stepDist * 6) * 0.008;
   $('floorInfo').textContent = camera.position.z > HZ + 0.2 ? 'OUTSIDE' : floorName(S.floor);
-  $('lockHint').classList.toggle('on', !controls.isLocked && !S.modal && !S.scare);
+  $('lockHint').classList.toggle('on', !IS_TOUCH && !controls.isLocked && !S.modal && !S.scare);
 }
 
 function animate() {
   requestAnimationFrame(animate);
   const dt = Math.min(clock.getDelta(), 0.05);
   if (!S.playing) return;
-
   if (!S.paused && !S.over) {
     update(dt);
-
-    // Duck the music when a ghost is chasing you
-    const isChasing = ghosts.some(
-      (g) => g.state === 'chase' || g.chasing || g.alerted || g.hunting
-    );
-    setBGMVolume(isChasing ? 0.12 : 0.45);
+    updateBGM(dt, ghosts.some((g) => g.state === 'chase'));
   }
-
   renderer.render(scene, camera);
 }
+
 /* ---------------- INIT ---------------- */
 function initThree() {
   renderer = new THREE.WebGLRenderer({ antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));
+  renderer.setPixelRatio(Math.min(devicePixelRatio, GFX_RATIO[SETTINGS.gfx]));
   renderer.setSize(innerWidth, innerHeight);
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.2;
@@ -3212,6 +3281,11 @@ function initThree() {
     camera.updateProjectionMatrix();
     renderer.setSize(innerWidth, innerHeight);
   });
+  addEventListener('orientationchange', () => setTimeout(() => dispatchEvent(new Event('resize')), 300));
+}
+function applyGraphics() {
+  renderer.setPixelRatio(Math.min(devicePixelRatio, GFX_RATIO[SETTINGS.gfx]));
+  renderer.setSize(innerWidth, innerHeight);
 }
 
 function initInput() {
@@ -3250,6 +3324,21 @@ function initInput() {
     if (!controls.isLocked) lockPointer();
     else if (e.button === 0 && !S.scare && S.cutscene <= 0) interact();
   });
+  // pause button (top bar), checklist button (phones), tap the checklist to close it
+  const pb = $('pauseBtn');
+  if (pb) pb.onclick = () => {
+    if (!S.playing || S.over || S.paused) return;
+    if (S.modal) closeModal(true);
+    setPaused(true);
+  };
+  const jb = $('journalBtn');
+  if (jb) jb.onclick = () => { if (S.playing && !S.over && !S.paused) $('journal').classList.toggle('on'); };
+  $('journal').addEventListener('click', () => $('journal').classList.remove('on'));
+  // leaving the app / switching tab pauses the game
+  document.addEventListener('visibilitychange', () => {
+    if (document.hidden) { if (S.playing && !S.over && !S.paused) setPaused(true); }
+    else requestWake();
+  });
   controls.addEventListener('unlock', () => {
     if (S.expectUnlock) { S.expectUnlock = false; return; }
     if (S.playing && !S.over && !S.modal && !S.paused) setPaused(true);
@@ -3262,18 +3351,34 @@ function buildGhostSelection() {
   GHOST_DEFS.forEach((def, i) => {
     const card = document.createElement('div');
     card.className = 'ghost-card' + (selectedGhostIndices.includes(i) ? ' selected' : '');
+    card.dataset.idx = i;
     const img = document.createElement('img');
     img.src = def.img; img.alt = def.name;
     img.onerror = () => { img.style.visibility = 'hidden'; };
     const name = document.createElement('div');
     name.className = 'name'; name.textContent = def.name;
-    const vb = document.createElement('button');
-    vb.className = 'voice-btn'; vb.textContent = '🔊 Preview Voice';
-    vb.onclick = (e) => { e.stopPropagation(); initAudio(); stopVoices(); playVoice(i, 0.85, () => sfx.scream()); };
+    const actions = document.createElement('div');
+    actions.className = 'card-actions';
+    actions.innerHTML =
+      '<button type="button" class="mini-btn btn-set-img" aria-label="Set photo">📷<span>Photo</span></button>' +
+      '<button type="button" class="mini-btn btn-set-voice" aria-label="Set voice">🎤<span>Voice</span></button>' +
+      '<button type="button" class="mini-btn voice-btn" aria-label="Preview voice">🔊<span>Preview</span></button>';
+    actions.querySelector('.voice-btn').onclick = (e) => {
+      e.stopPropagation(); initAudio(); stopVoices(); playVoice(i, 0.85, () => sfx.scream());
+    };
     const ck = document.createElement('div');
     ck.className = 'checkmark'; ck.textContent = '✓';
-    card.append(img, name, vb, ck);
-    card.onclick = () => {
+    card.append(img, name, actions, ck);
+    if (def.custom || def.customVoice) {
+      const dot = document.createElement('button');
+      dot.type = 'button';
+      dot.className = 'media-dot btn-reset-media';
+      dot.setAttribute('aria-label', 'Reset custom photo and voice');
+      dot.textContent = `${def.custom ? '📷' : ''}${def.customVoice ? '🎤' : ''} ↺`;
+      card.appendChild(dot);
+    }
+    card.onclick = (e) => {
+      if (e.target.closest('.mini-btn, .media-dot')) return;
       const pos = selectedGhostIndices.indexOf(i);
       if (pos >= 0) {
         if (selectedGhostIndices.length <= 1) { $('selectedCount').textContent = 'You need at least 1 ghost!'; return; }
@@ -3287,6 +3392,27 @@ function buildGhostSelection() {
   $('selectedCount').textContent = `Selected: ${selectedGhostIndices.length}`;
 }
 
+function initSettings() {
+  const bind = (id, key, scale, after) => {
+    const el = $(id);
+    if (!el) return;
+    el.value = Math.round(SETTINGS[key] * scale);
+    el.oninput = () => { SETTINGS[key] = el.value / scale; saveSettings(); if (after) after(); };
+  };
+  bind('setMusic', 'music', 100, () => { if (bgMusic) bgMusic.volume = clamp(0.45 * SETTINGS.music, 0, 1); bgmVol = 0.45 * SETTINGS.music; });
+  bind('setSfx', 'sfx', 100, applyVolumes);
+  bind('setLook', 'look', 100);
+  const gb = $('setGfx');
+  const names = { low: 'LOW', med: 'MEDIUM', high: 'HIGH' };
+  const paint = () => { if (gb) gb.textContent = `🖼️ Graphics: ${names[SETTINGS.gfx]}`; };
+  if (gb) gb.onclick = () => {
+    const order = ['low', 'med', 'high'];
+    SETTINGS.gfx = order[(order.indexOf(SETTINGS.gfx) + 1) % 3];
+    saveSettings(); paint(); applyGraphics();
+  };
+  paint();
+}
+
 function initMenus() {
   const toSelect = () => { S.playing = false; buildGhostSelection(); showScreen('select'); };
   $('playBtn').onclick = () => { initAudio(); toSelect(); };
@@ -3296,29 +3422,12 @@ function initMenus() {
   $('ghostStart').onclick = () => { stopVoices(); startGame(); };
   $('resumeBtn').onclick = () => setPaused(false);
   $('restartBtn').onclick = () => startGame();
-  
-$('quitBtn').onclick = () => {
-  setPaused(false);
-  quitToMenu();
-};
-  
-  $('winAgain').onclick = () => {
-  stopBGM();
-  buildGhostSelection();
-  showScreen('select');
-};
- $('winMenu').onclick = () => {
-  stopBGM();
-  quitToMenu();
-};
- $('overAgain').onclick = () => {
-  stopBGM();
-  startGame();
-};
- $('overMenu').onclick = () => {
-  stopBGM();
-  quitToMenu();
-};
+  $('quitBtn').onclick = quitToMenu;
+  $('winAgain').onclick = () => { stopBGM(); toSelect(); };
+  $('overAgain').onclick = () => startGame();
+  $('winMenu').onclick = quitToMenu;
+  $('overMenu').onclick = quitToMenu;
+  initSettings();
   document.querySelectorAll('.diff-btn').forEach((b) => {
     b.onclick = () => {
       difficulty = b.dataset.diff;
@@ -3330,398 +3439,87 @@ $('quitBtn').onclick = () => {
   document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => closeModal()));
 }
 
+/* ---- bridge used by custom-ghosts.js (photos / voices picked on the ghost screen) ---- */
+window.__HOSTEL_BRIDGE = {
+  ghostDefs: GHOST_DEFS,
+  get faceData() { return faceData; },
+  get selectedGhostIndices() { return selectedGhostIndices; },
+  setSelectedGhostIndices(arr) { selectedGhostIndices.length = 0; arr.forEach((i) => selectedGhostIndices.push(i)); },
+  setGhostImage(idx, url) { setCustomFace(idx, url); },
+  setGhostVoice(idx, url) {
+    const d = GHOST_DEFS[idx];
+    if (!d) return;
+    d.voice = url || d.defaultVoice;
+    d.customVoice = !!url && url !== d.defaultVoice;
+  },
+  refreshGhostGrid() { buildGhostSelection(); },
+};
+
+/* ---- API used by mobile.js ---- */
+window.__gameAPI = {
+  get camera() { return camera; },
+  get controls() { return controls; },
+  get S() { return S; },
+  get keys() { return keys; },
+  settings: SETTINGS,
+  IS_TOUCH,
+  showScreen,
+  setPaused,
+};
+
+/* ---- intro video (skippable, muted fallback, never gets stuck) ---- */
+function initIntro() {
+  const splash = $('bootSplash'), intro = $('introVideoScreen'), video = $('introVideo'), hint = $('introSkipHint');
+  const hideSplash = () => {
+    if (splash && !splash.classList.contains('hide')) { splash.classList.add('hide'); setTimeout(() => splash.remove(), 450); }
+  };
+  if (!intro || !video) { hideSplash(); return; }
+  let started = false, finished = false;
+  const portrait = () => { const rw = $('rotateWarning'); return !!rw && getComputedStyle(rw).display !== 'none'; };
+  function finish() {
+    if (finished) return;
+    finished = true;
+    try { video.pause(); } catch (e) { /* ignore */ }
+    intro.classList.add('fade-out');
+    setTimeout(() => { intro.classList.remove('active', 'fade-out'); hideSplash(); showScreen('main'); }, 350);
+  }
+  function play() {
+    if (started || finished) return;
+    started = true;
+    intro.classList.add('active');
+    video.muted = false;
+    const p = video.play();
+    if (p && p.catch) p.catch(() => {
+      video.muted = true;
+      video.play().catch(() => { started = false; if (hint) hint.textContent = 'Tap to Start'; });
+    });
+    hideSplash();
+  }
+  video.load();
+  const t = setTimeout(play, 250);
+  video.addEventListener('canplay', () => { clearTimeout(t); play(); }, { once: true });
+  video.addEventListener('ended', finish);
+  video.addEventListener('error', finish);
+  const src = video.querySelector('source');
+  if (src) src.addEventListener('error', finish);      // missing intro.mp4 -> straight to the menu
+  intro.addEventListener('click', () => { if (!started) play(); else finish(); });
+  if (portrait()) {
+    intro.classList.remove('active');
+    const w = setInterval(() => { if (!portrait()) { clearInterval(w); play(); } }, 300);
+  }
+}
+
 async function boot() {
+  loadSettings();
   initThree();
+  if (IS_TOUCH) document.body.classList.add('touch-device');   // CSS + mobile.js hook
   initMaterials();
   await loadFaces();
   initMenus();
   initInput();
   showScreen('main');
   animate();
+  initIntro();
 }
 
 boot();
-
-
-
-/* ================================================================
-   MOBILE SUPPORT — patch (do not remove)
-   · Detects touch devices
-   · Bypasses PointerLockControls so lock() "succeeds" without API
-   · Exposes API for mobile.js
-   ================================================================ */
-const IS_TOUCH =
-  matchMedia('(hover: none) and (pointer: coarse)').matches ||
-  (navigator.maxTouchPoints > 0 && !matchMedia('(pointer: fine)').matches);
-
-if (IS_TOUCH) {
-  document.body.classList.add('touch-device');
-
-  // Pretend pointer lock succeeded (mobile browsers can't do real pointer lock)
-  controls.lock = function () {
-    this.isLocked = true;
-    this.dispatchEvent({ type: 'lock' });
-  };
-  controls.unlock = function () {
-    this.isLocked = false;
-    this.dispatchEvent({ type: 'unlock' });
-  };
-
-  // Make sure camera uses YXZ euler order (needed for touch look)
-  camera.rotation.order = 'YXZ';
-}
-
-// Expose the internals mobile.js needs
-window.__gameAPI = {
-  get camera()   { return camera; },
-  get controls() { return controls; },
-  get S()        { return S; },
-  get keys()     { return keys; },
-  IS_TOUCH,
-  showScreen,
-};
-
-
-/* ================================================================
-   PROGRESSION SAFETY — only moves items if they would softlock
-   Call once after items are spawned (in startGame, after buildWorld()).
-   ================================================================ */
-function ensureSolvablePlacement() {
-  if (!rooms || !rooms.length || !items) return;
-
-  const unlockedRooms = rooms.filter(
-    (r) => r.door && !r.door.lock && !r.door.planks && r.spots && r.spots.length
-  );
-  if (!unlockedRooms.length) return;
-
-  let cursor = 0;
-  const safeSpot = () => {
-    const room = unlockedRooms[cursor % unlockedRooms.length];
-    const spot = room.spots[(Math.floor(cursor / unlockedRooms.length)) % room.spots.length];
-    cursor++;
-    return spot.clone();
-  };
-
-  const objOf = (key) => {
-    const v = items[key];
-    if (!v) return null;
-    return v.group || v.mesh || v.obj || v;
-  };
-
-  const locateRoom = (pos) => {
-    const f = Math.max(0, Math.min(NF - 1, Math.round(pos.y / FH)));
-    for (const r of rooms) {
-      if (r.floor !== f) continue;
-      if (pos.x < r.x0 - 0.6 || pos.x > r.x1 + 0.6) continue;
-      if (r.side === 'n' && pos.z > -1.8) continue;
-      if (r.side === 's' && pos.z < 1.8) continue;
-      return r;
-    }
-    return null;
-  };
-
-  const moveTo = (key, spot) => {
-    const obj = objOf(key);
-    if (!obj || !obj.position) return;
-    obj.position.set(spot.x, spot.y + 0.05, spot.z);
-  };
-
-  // These three unlock rooms → they must never be inside a locked/boarded room
-  ['hammer', 'idcard', 'bluekey'].forEach((key) => {
-    const obj = objOf(key);
-    if (!obj || !obj.position) return;
-    const room = locateRoom(obj.position);
-    if (!room || (room.door && (room.door.lock || room.door.planks))) {
-      moveTo(key, safeSpot());
-    }
-  });
-
-  // Red Key unlocks Store Room → never leave it inside Store Room itself
-  const red = objOf('redkey');
-  if (red && red.position) {
-    const room = locateRoom(red.position);
-    const bad =
-      !room ||
-      (room.door && room.door.lock === 'redkey') ||
-      (room.door && room.door.planks && room.type !== 'sports');
-    if (bad) {
-      const sports = rooms.find((r) => r.type === 'sports' && r.spots && r.spots.length);
-      moveTo('redkey', sports ? sports.spots[0].clone() : safeSpot());
-    }
-  }
-}
-
-/* ================================================================
-   SAFE INTRO VIDEO OVERLAY
-   - Runs after boot() so it cannot break game init
-   - Waits for landscape on phones
-   - Fullscreen only triggered inside a real tap/click
-   ================================================================ */
-(function initSafeIntro() {
-  try {
-    const introScreen = document.getElementById('introVideoScreen');
-    const video = document.getElementById('introVideo');
-    const hint = document.getElementById('introSkipHint');
-    if (!introScreen || !video) return;
-
-    let started = false;
-    let finished = false;
-    let startedAt = 0;
-
-    function isPortraitBlocked() {
-      const rw = document.getElementById('rotateWarning');
-      if (!rw) return false;
-      return window.getComputedStyle(rw).display !== 'none';
-    }
-
-    function finish() {
-      if (finished) return;
-      finished = true;
-      try { video.pause(); } catch (e) {}
-      introScreen.classList.remove('active');
-    }
-
-    function requestFullscreenSafe() {
-      try {
-        const el = document.documentElement;
-        if (!document.fullscreenElement && el.requestFullscreen) {
-          const p = el.requestFullscreen({ navigationUI: 'hide' });
-          if (p && p.then) {
-            p.then(() => {
-              if (screen.orientation && screen.orientation.lock) {
-                screen.orientation.lock('landscape').catch(() => {});
-              }
-            }).catch(() => {});
-          } else if (screen.orientation && screen.orientation.lock) {
-            screen.orientation.lock('landscape').catch(() => {});
-          }
-        }
-      } catch (e) {}
-    }
-
-    function startWithGesture() {
-      if (started || finished) return;
-      started = true;
-      startedAt = Date.now();
-      requestFullscreenSafe();
-      try {
-        video.muted = false;
-        video.currentTime = 0;
-        video.play().catch(() => {
-          // If still blocked, play muted so it at least plays
-          video.muted = true;
-          video.play().catch(() => finish());
-        });
-      } catch (e) {
-        finish();
-      }
-    }
-
-    function showIntroIfLandscape() {
-      if (finished) return;
-      if (isPortraitBlocked()) {
-        introScreen.classList.remove('active');
-        return;
-      }
-
-      introScreen.classList.add('active');
-      if (hint) hint.textContent = 'Tap / Click to Skip';
-
-      // Try autoplay unmuted
-      video.muted = false;
-      const p = video.play();
-      if (p && p.then) {
-        p.then(() => { started = true; startedAt = Date.now(); })
-         .catch(() => {
-           // Browser blocked unmuted autoplay -> wait for a tap
-           started = false;
-           if (hint) hint.textContent = 'Tap to Start';
-         });
-      } else {
-        started = true;
-        startedAt = Date.now();
-      }
-    }
-
-    introScreen.addEventListener('click', () => {
-      if (finished) return;
-      if (!started) {
-        startWithGesture();
-      } else if (Date.now() - startedAt > 300) {
-        finish(); // skip
-      }
-    });
-
-    video.addEventListener('ended', finish);
-
-    // If the phone rotates from portrait -> landscape, start then
-    window.addEventListener('resize', () => setTimeout(showIntroIfLandscape, 200));
-    window.addEventListener('orientationchange', () => setTimeout(showIntroIfLandscape, 350));
-
-    // Wait a tiny bit so boot() / showScreen('main') finishes first
-    setTimeout(showIntroIfLandscape, 150);
-
-  } catch (err) {
-    // Never let intro break the game
-    console.warn('Intro skipped due to error:', err);
-    const introScreen = document.getElementById('introVideoScreen');
-    if (introScreen) introScreen.classList.remove('active');
-  }
-})();
-
-
-
-/* ================================================================
-   SAFE BRIDGE FOR CUSTOM GHOSTS (appended at bottom)
-   Does not alter game logic. Used by custom-ghosts.js only.
-   ================================================================ */
-(function attachHostelBridge() {
-  try {
-    window.__HOSTEL_BRIDGE = {
-      get ghostDefs() { return typeof GHOST_DEFS !== 'undefined' ? GHOST_DEFS : null; },
-      get faceData() { return typeof faceData !== 'undefined' ? faceData : null; },
-      get selectedGhostIndices() { return typeof selectedGhostIndices !== 'undefined' ? selectedGhostIndices : null; },
-      setSelectedGhostIndices(arr) {
-        if (typeof selectedGhostIndices === 'undefined') return;
-        selectedGhostIndices.length = 0;
-        arr.forEach((i) => selectedGhostIndices.push(i));
-      },
-      setGhostImage(idx, url) {
-        if (typeof faceData === 'undefined' || !faceData) return;
-        try {
-          const loader = new THREE.TextureLoader();
-          const tex = loader.load(url, (t) => {
-            t.colorSpace = THREE.SRGBColorSpace;
-            t.needsUpdate = true;
-          });
-          tex.colorSpace = THREE.SRGBColorSpace;
-          if (faceData[idx]) {
-            faceData[idx].tex = tex;
-          } else {
-            faceData[idx] = { skin: '#d9a066', tex };
-          }
-        } catch (e) {
-          console.warn('setGhostImage failed:', e);
-        }
-      },
-      setGhostVoice(idx, url) {
-        if (typeof GHOST_DEFS === 'undefined' || !GHOST_DEFS[idx]) return;
-        try { GHOST_DEFS[idx].voice = url; } catch (e) {}
-      },
-      refreshGhostGrid() {
-        try {
-          if (typeof buildGhostSelection === 'function') buildGhostSelection();
-        } catch (e) {}
-      }
-    };
-  } catch (e) {
-    console.warn('Hostel bridge skipped:', e);
-  }
-})();
-
-/* ================================================================
-   PRO INTRO PLAYER — instant splash, muted-autoplay fallback, skip
-   ================================================================ */
-(function initProIntro() {
-  const splash = document.getElementById('bootSplash');
-  const introScreen = document.getElementById('introVideoScreen');
-  const video = document.getElementById('introVideo');
-  const hint = document.getElementById('introSkipHint');
-
-  if (!introScreen || !video) {
-    if (splash) splash.classList.add('hide');
-    return;
-  }
-
-  let started = false;
-  let finished = false;
-
-  function hideSplash() {
-    if (splash && !splash.classList.contains('hide')) {
-      splash.classList.add('hide');
-      setTimeout(() => { if (splash) splash.remove(); }, 450);
-    }
-  }
-
-  function finishIntro() {
-    if (finished) return;
-    finished = true;
-    try { video.pause(); } catch (e) {}
-    introScreen.classList.add('fade-out');
-    setTimeout(() => {
-      introScreen.classList.remove('active', 'fade-out');
-      hideSplash();
-      if (typeof showScreen === 'function') showScreen('main');
-    }, 350);
-  }
-
-  function startPlayback() {
-    if (started || finished) return;
-    started = true;
-
-    // Make sure menu isn't visible behind
-    document.querySelectorAll('.screen').forEach((s) => {
-      if (s !== introScreen) s.classList.remove('active');
-    });
-    introScreen.classList.add('active');
-
-    // Try unmuted first
-    video.muted = false;
-    const p = video.play();
-    if (p && p.catch) {
-      p.catch(() => {
-        // Blocked by autoplay policy -> play muted immediately (no play button!)
-        video.muted = true;
-        video.play().catch(() => {
-          // If even muted fails, wait for tap
-          started = false;
-          if (hint) hint.textContent = 'Tap to Start';
-        });
-      });
-    }
-
-    hideSplash();
-  }
-
-  // Preload first frame / metadata
-  video.load();
-
-  // Wait for enough data or short timeout so splash doesn't hang
-  const startTimer = setTimeout(startPlayback, 250);
-
-  video.addEventListener('canplay', () => {
-    clearTimeout(startTimer);
-    startPlayback();
-  }, { once: true });
-
-  video.addEventListener('error', () => {
-    clearTimeout(startTimer);
-    finishIntro();
-  }, { once: true });
-
-  video.addEventListener('ended', finishIntro);
-
-  // Click: if not started -> start with gesture (allows sound), else skip
-  introScreen.addEventListener('click', () => {
-    if (!started) {
-      startPlayback();
-    } else {
-      finishIntro();
-    }
-  });
-
-  // Rotate warning awareness (portrait mobile)
-  function isPortraitBlocked() {
-    const rw = document.getElementById('rotateWarning');
-    return rw && getComputedStyle(rw).display !== 'none';
-  }
-  if (isPortraitBlocked()) {
-    introScreen.classList.remove('active');
-    const waitRotate = setInterval(() => {
-      if (!isPortraitBlocked()) {
-        clearInterval(waitRotate);
-        startPlayback();
-      }
-    }, 300);
-  }
-})();

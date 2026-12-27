@@ -148,19 +148,6 @@ h2 {
   pointer-events: none;
 }
 .ghost-card .name { font-size: 14px; font-weight: bold; color: #fff; margin-top: 8px; letter-spacing: 1px; }
-.ghost-card .voice-btn {
-  margin-top: 8px;
-  font-size: 11px;
-  padding: 6px 8px;
-  background: rgba(100, 100, 150, 0.3);
-  border: 1px solid rgba(255, 255, 255, 0.1);
-  border-radius: 4px;
-  color: #ccc;
-  cursor: pointer;
-  width: 100%;
-  font-family: inherit;
-}
-.ghost-card .voice-btn:hover { background: rgba(150, 100, 200, 0.5); color: #fff; }
 .ghost-card .checkmark {
   position: absolute;
   top: 8px;
@@ -621,10 +608,6 @@ body.touch-device.game-active #mobileControls {
   .menu-btn { padding: 10px 20px !important; font-size: 16px !important; margin: 8px auto !important; max-width: 260px !important; }
   h2 { font-size: 28px !important; }
   .instructions { font-size: 12px !important; line-height: 1.6 !important; }
-  .ghost-grid { grid-template-columns: repeat(3, 1fr) !important; gap: 8px !important; }
-  .ghost-card img { height: 90px !important; }
-  .ghost-card .name { font-size: 11px !important; }
-  .ghost-card .voice-btn { display: none !important; } /* Hide voice btn on tiny screens */
   .selection-info { margin: 10px 0 !important; }
 }
 
@@ -1130,150 +1113,6 @@ body.in-game #liveTimerHUD { display: block; }
 
 
 
-/* ============ FREE CUSTOM MEDIA BUTTONS ============ */
-.ghost-unlock-hint {
-  font-size: 12px;
-  color: #5ffbc0;
-  margin: 8px 0 4px;
-  text-align: center;
-  font-weight: bold;
-}
-
-.ghost-card .custom-btns {
-  display: flex;
-  gap: 4px;
-  margin-top: 6px;
-  width: 100%;
-  position: relative;
-  z-index: 5;
-}
-
-.ghost-card .mini-btn {
-  flex: 1;
-  font-size: 12px;
-  padding: 6px 2px;
-  border-radius: 6px;
-  border: 1px solid rgba(255, 255, 255, 0.2);
-  background: rgba(30, 30, 48, 0.9);
-  color: #fff;
-  cursor: pointer;
-  font-family: inherit;
-  font-weight: bold;
-  line-height: 1;
-  transition: all 0.12s;
-  -webkit-tap-highlight-color: transparent;
-}
-
-.ghost-card .mini-btn:hover,
-.ghost-card .mini-btn:active {
-  background: rgba(255, 45, 106, 0.45);
-  border-color: #ff2d6a;
-  transform: scale(0.96);
-}
-
-.ghost-card .mini-btn.reset-btn {
-  flex: 0 0 28px;
-  font-size: 14px;
-}
-
-.ghost-card .media-dot {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  font-size: 12px;
-  background: rgba(0, 0, 0, 0.8);
-  border: 1px solid #5ffbc0;
-  color: #5ffbc0;
-  padding: 1px 6px;
-  border-radius: 999px;
-  z-index: 4;
-  pointer-events: none;
-}
-
-/* Make sure locked styles from before are neutralized */
-.ghost-card.locked {
-  filter: none !important;
-  opacity: 1 !important;
-  border-color: rgba(255, 255, 255, 0.08) !important;
-}
-.ghost-card .ghost-lock-badge {
-  display: none !important;
-}
-
-
-
-
-
-
-
-
-
-
-/* ============ CUSTOM GHOST MEDIA BUTTONS (CLEAN) ============ */
-.ghost-card .custom-btns {
-  display: flex;
-  gap: 6px;
-  margin: 8px 0 6px;
-  width: 100%;
-  justify-content: center;
-  position: relative;
-  z-index: 10;
-}
-
-.ghost-card .custom-btns .mini-btn {
-  flex: 1 1 auto;
-  padding: 7px 4px;
-  font-size: 12px;
-  font-weight: bold;
-  border-radius: 7px;
-  border: 1px solid rgba(255, 255, 255, 0.25);
-  background: rgba(35, 20, 50, 0.95);
-  color: #fff;
-  cursor: pointer;
-  font-family: inherit;
-  line-height: 1;
-  text-align: center;
-  align-items: center;
-  justify-content: center;
-  touch-action: manipulation;
-}
-
-.ghost-card .custom-btns .mini-btn:hover,
-.ghost-card .custom-btns .mini-btn:active {
-  background: rgba(255, 45, 106, 0.75);
-  border-color: #ff2d6a;
-}
-
-.ghost-card .custom-btns .btn-reset-media {
-  flex: 0 0 32px;
-  font-size: 14px;
-}
-
-/* THIS is the important line that hides ↺ when not needed */
-.ghost-card .custom-btns .mini-btn.hidden {
-  display: none !important;
-}
-
-/* Optional: show only when not hidden */
-.ghost-card .custom-btns .mini-btn:not(.hidden) {
-  display: inline-flex;
-}
-
-.ghost-card .media-dot {
-  position: absolute;
-  top: 8px;
-  left: 8px;
-  font-size: 11px;
-  background: rgba(0, 0, 0, 0.85);
-  border: 1px solid #5ffbc0;
-  color: #5ffbc0;
-  padding: 2px 6px;
-  border-radius: 999px;
-  z-index: 10;
-  pointer-events: none;
-}
-
-
 /* Top-right APK download button (website only) */
 .apk-download-btn {
   position: fixed;
@@ -1395,3 +1234,242 @@ body.native-app .apk-download-btn {
   opacity: 0;
   transition: opacity 0.35s ease;
 }
+
+/* ================================================================
+   v2 — PHONES / SMALL SCREENS / APP
+   ================================================================ */
+button { -webkit-tap-highlight-color: transparent; touch-action: manipulation; }
+.touch-only { display: none; }
+body.touch-device .instructions li.touch-only { display: list-item; }
+body.touch-device .settings label.touch-only { display: flex; }
+@media (hover: none) { .ghost-card:hover { transform: none; } }
+
+/* ---------- top bar: timer · pause · checklist ---------- */
+#topCenter {
+  position: fixed;
+  top: max(12px, env(safe-area-inset-top));
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 15;
+  display: none;
+  align-items: center;
+  gap: 8px;
+}
+body.in-game #topCenter { display: flex; }
+body.is-over #topCenter { display: none; }
+#topCenter #liveTimerHUD { position: static; transform: none; display: none; }
+body.in-game #topCenter #liveTimerHUD { display: block; }
+#pauseBtn, #journalBtn {
+  width: 40px;
+  height: 34px;
+  border-radius: 8px;
+  background: rgba(10, 10, 20, 0.78);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  color: #fff;
+  font-size: 17px;
+  line-height: 1;
+  cursor: pointer;
+  pointer-events: auto;
+}
+#pauseBtn:active, #journalBtn:active { background: rgba(255, 45, 106, 0.7); }
+#journalBtn { display: none; }
+body.touch-device #journalBtn { display: block; }
+body.is-paused #pauseBtn { visibility: hidden; }
+
+/* ---------- ghost selection: cards scroll, buttons stay pinned ---------- */
+#ghostSelect > .menu-content.wide {
+  margin: 0 auto;
+  align-self: stretch;
+  display: flex;
+  flex-direction: column;
+  width: 100%;
+  max-width: 1100px;
+  min-height: 0;
+  padding: 10px 14px;
+}
+.ghost-scroll {
+  flex: 1 1 auto;
+  min-height: 0;
+  display: flex;
+  overflow-x: hidden;
+  overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+}
+.ghost-scroll .ghost-grid { margin: auto 0; width: 100%; grid-template-columns: repeat(auto-fit, minmax(116px, 1fr)); gap: 10px; }
+.ghost-card { padding: 10px 8px; }
+.ghost-card img { height: clamp(56px, 24vh, 140px); }
+.card-actions { display: flex; gap: 4px; margin-top: 6px; position: relative; z-index: 3; }
+.mini-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  height: 38px;
+  display: inline-flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1px;
+  font-family: inherit;
+  font-size: 16px;
+  line-height: 1;
+  color: #fff;
+  background: rgba(35, 20, 50, 0.95);
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  border-radius: 7px;
+  cursor: pointer;
+  padding: 0;
+}
+.mini-btn span { display: none; font-size: 9px; letter-spacing: 0.3px; font-weight: bold; }
+@media (min-width: 900px) and (min-height: 560px) { .mini-btn span { display: block; } .mini-btn { height: 44px; } }
+.mini-btn:hover, .mini-btn:active { background: rgba(255, 45, 106, 0.75); border-color: #ff2d6a; }
+.ghost-card .media-dot {
+  position: absolute;
+  top: 6px;
+  left: 6px;
+  min-height: 24px;
+  font-family: inherit;
+  font-size: 11px;
+  background: rgba(0, 0, 0, 0.85);
+  border: 1px solid #5ffbc0;
+  color: #5ffbc0;
+  padding: 2px 8px;
+  border-radius: 999px;
+  z-index: 4;
+  cursor: pointer;
+}
+.ghost-unlock-hint { font-size: 12px; color: #5ffbc0; margin: 6px 0 2px; font-weight: bold; }
+#ghostMsg { font-size: 13px; margin-left: 10px; }
+#ghostMsg.ok { color: #5ffbc0; }
+#ghostMsg.bad { color: #ff8fb1; }
+
+/* ---------- pause menu + settings ---------- */
+.settings { margin-top: 14px; display: grid; gap: 8px; text-align: left; }
+.settings label { display: flex; align-items: center; justify-content: space-between; gap: 12px; font-size: 14px; color: #ddd; }
+.settings input[type=range] { width: 160px; height: 28px; accent-color: #ff2d6a; }
+.menu-btn.mini { padding: 8px 14px; font-size: 14px; letter-spacing: 1px; max-width: none; margin: 4px 0 0; }
+
+/* ---------- phones in landscape (and any short window) ---------- */
+@media (max-height: 520px) {
+  #ghostSelect > .menu-content.wide h2, h2 { font-size: 24px !important; letter-spacing: 2px; margin-bottom: 4px; }
+  #ghostSelect .subtitle, .ghost-unlock-hint { display: none; }
+  .ghost-card { padding: 6px 5px; }
+  .ghost-card .name { font-size: 10px; margin-top: 4px; letter-spacing: 0; }
+  .ghost-card img { height: clamp(44px, 20vh, 80px); }
+  .mini-btn { height: 34px; }
+  .ghost-card .checkmark { width: 22px; height: 22px; font-size: 12px; top: 4px; right: 4px; }
+  .selection-info { font-size: 13px; margin: 4px 0; }
+  .diff-row, .button-row { margin-top: 6px; gap: 8px; }
+  .diff-btn { padding: 6px 10px; font-size: 12px; }
+  .button-row .menu-btn { padding: 8px 18px !important; font-size: 14px !important; }
+  /* one swipeable row of cards + one footer row */
+  .ghost-scroll { overflow-x: auto; overflow-y: hidden; }
+  .ghost-scroll .ghost-grid { display: grid; grid-auto-flow: column; grid-auto-columns: 124px; grid-template-columns: none; width: max-content; margin: auto; padding: 4px 2px; gap: 8px; }
+  .ghost-card img { height: clamp(44px, 24vh, 90px); }
+  .ghost-footer { display: flex; align-items: center; justify-content: center; gap: 8px; flex-wrap: wrap; }
+  .ghost-footer .button-row { display: contents; }
+  .ghost-footer #ghostBack { order: 0; }
+  .ghost-footer .diff-row { order: 1; margin-top: 0; flex-wrap: nowrap; }
+  .ghost-footer #ghostStart { order: 2; }
+  .ghost-footer .menu-btn { margin: 0 !important; width: auto !important; padding: 7px 14px !important; font-size: 13px !important; letter-spacing: 1px !important; }
+  .ghost-footer .diff-btn { padding: 6px 8px; font-size: 11px; }
+  /* the sign-in / APK buttons would sit on top of the ghost cards */
+  body:has(#ghostSelect.active) #authWidget,
+  body:has(#ghostSelect.active) .apk-download-btn { display: none; }
+
+  /* pause menu */
+  #pauseScreen .menu-content { max-width: 560px !important; width: 96%; padding: 8px !important; }
+  .pause-buttons { display: flex; gap: 8px; justify-content: center; }
+  .pause-buttons .menu-btn { margin: 4px 0 !important; padding: 10px 8px !important; font-size: 13px !important; letter-spacing: 1px; max-width: none !important; flex: 1; }
+  .settings { grid-template-columns: 1fr 1fr; gap: 4px 16px; margin-top: 8px; }
+  .settings label { font-size: 12px; }
+  .settings input[type=range] { width: 90px; }
+
+  /* modals */
+  .box { padding: 10px 14px; max-height: 96vh; }
+  .box h3 { font-size: 14px; margin-bottom: 6px; letter-spacing: 2px; }
+  .box .close { margin-top: 8px; padding: 6px 14px; }
+  .lift { width: min(92vw, 300px); }
+  .lift .floors { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .lift button[data-floor] { margin: 0; padding: 4px 8px; font-size: 12px; gap: 8px; }
+  .lift button[data-floor] b { width: 34px; height: 34px; font-size: 16px; }
+  .pad { width: 210px; }
+  #kpDisplay { font-size: 22px; padding: 4px; margin-bottom: 6px; }
+  .keys { gap: 5px; }
+  .keys button { padding: 7px 0; font-size: 16px; }
+  .paper { width: min(92vw, 460px); }
+  .paper p { font-size: 13px; line-height: 1.4; }
+  #journal { left: max(8px, env(safe-area-inset-left)); width: min(92vw, 400px); padding: 8px 12px; max-height: 94vh; }
+  #journal h3 { font-size: 13px; margin-bottom: 4px; }
+  #journal li { font-size: 11px; }
+
+  /* big full-screen texts */
+  #scareLayer .caption b { font-size: 22px; letter-spacing: 3px; }
+  #scareLayer .caption span { font-size: 15px; }
+  #dayScreen h2 { font-size: clamp(30px, 12vh, 72px) !important; letter-spacing: 5px; }
+  #bsod { padding: 5vh 6vw; }
+  #bsod .face { font-size: 50px; }
+  #bsod .txt { font-size: 14px; margin-top: 10px; }
+}
+
+@media (max-height: 460px) {
+  /* menus */
+  .game-title br { display: none; }
+  .game-title { font-size: clamp(26px, 11vh, 44px) !important; letter-spacing: 3px !important; }
+  #mainMenu .menu-content { display: grid; grid-template-columns: 1fr 1fr; column-gap: 12px; align-items: center; max-width: 520px !important; }
+  #mainMenu .game-title, #mainMenu .game-subtitle { grid-column: 1 / -1; }
+  #mainMenu .menu-btn { margin: 5px 0 !important; max-width: none !important; width: 100%; }
+  .instructions { columns: 2; column-gap: 24px; }
+  .instructions li { break-inside: avoid; padding: 2px 0; }
+  .end-title { font-size: 36px; letter-spacing: 3px; }
+  .end-text { margin: 8px 0; font-size: 13px; }
+
+  /* in-game HUD */
+  #hudTopLeft { top: 8px; left: max(8px, env(safe-area-inset-left)); gap: 4px; }
+  #dayInfo, #floorInfo, #heldItem { padding: 4px 9px; font-size: 12px; }
+  #hudTopRight { top: 8px; right: max(8px, env(safe-area-inset-right)); max-width: 34vw; padding: 5px 9px; }
+  #hudTopRight small { font-size: 9px; }
+  #objective { font-size: 11px; }
+  #topCenter { top: 8px; }
+  #pauseBtn, #journalBtn { width: 36px; height: 30px; }
+  #liveTimerHUD { font-size: 13px; padding: 4px 10px; }
+  #prompt { font-size: 13px; padding: 6px 12px; }
+  #toast { font-size: 13px; padding: 7px 14px; }
+  #fullscreenBtn { width: 38px; height: 38px; top: 8px; right: max(8px, env(safe-area-inset-right)); font-size: 18px; }
+  body.touch-device #hudTopRight { top: 54px !important; }
+
+  /* touch controls */
+  #joystickBase { width: 116px !important; height: 116px !important; left: max(18px, env(safe-area-inset-left)) !important; bottom: 16px !important; }
+  #joystickKnob { width: 48px !important; height: 48px !important; margin: -24px 0 0 -24px !important; }
+  #mobileButtons .mob-btn.small { width: 50px !important; height: 50px !important; font-size: 18px !important; }
+  #mobileButtons .mob-btn.big { width: 80px !important; height: 80px !important; }
+  #mobileButtons .btn-row:nth-child(1) { right: max(16px, env(safe-area-inset-right)) !important; bottom: 76px !important; }
+  #mobileButtons .btn-row:nth-child(2) { right: max(16px, env(safe-area-inset-right)) !important; bottom: 16px !important; }
+  #mobileButtons .btn-row:nth-child(3) { right: calc(max(16px, env(safe-area-inset-right)) + 124px) !important; bottom: 20px !important; }
+}
+
+/* touch HUD: keep the centre of the screen free for the prompt, buttons at the corners */
+body.touch-device #heldItem { right: auto; left: 50%; transform: translateX(-50%); bottom: max(10px, env(safe-area-inset-bottom)); }
+body.touch-device #prompt { bottom: 36%; }
+body.touch-device #toast { top: 54px; bottom: auto; max-width: 44vw; }
+
+/* very small phones */
+@media (max-height: 360px) {
+  #ghostSelect > .menu-content.wide h2 { font-size: 20px !important; }
+  .ghost-card img { height: clamp(36px, 20vh, 60px) !important; }
+  .mini-btn { height: 32px; }
+  .game-subtitle { display: none; }
+}
+@media (max-width: 560px) { .settings input[type=range] { width: 70px; } }
+
+/* pause / checklist: nothing from the touch UI may sit on top of them */
+#pauseScreen { background: rgba(0, 0, 0, 0.95); }
+.settings { max-width: 480px; margin-left: auto; margin-right: auto; }
+body.is-paused #mobileControls,
+body.is-paused #journalBtn,
+body:has(#journal.on) #mobileControls { display: none !important; }
+@media (max-height: 520px) {
+  #journal { width: min(94vw, 700px); }
+  #journal ul { columns: 2; column-gap: 16px; }
+  #journal li { break-inside: avoid; }
+}
+
+@media (max-height: 520px) and (max-width: 760px) { .diff-btn small { display: none; } }
