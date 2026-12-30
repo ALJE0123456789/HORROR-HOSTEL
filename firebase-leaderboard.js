@@ -12,7 +12,6 @@
     storageBucket: "horror-hostel-e2e65.firebasestorage.app",
     messagingSenderId: "805857376131",
     appId: "1:805857376131:web:d67afe452cfe9b0eae28b6",
-    measurementId: "G-J110BFJEWL"
   };
 
   let auth, db, currentUser = null;
