@@ -1,0 +1,5 @@
+# Android signing secrets
+*.keystore
+*.jks
+key.properties
+android/key.properties
