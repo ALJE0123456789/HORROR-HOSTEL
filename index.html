@@ -12,7 +12,7 @@
 <body>
 
   <a id="downloadApkBtn" class="apk-download-btn"
-   href="https://github.com/ALJE0123456789/HORROR-HOSTEL/releases/download/v1.0-beta.4/HostelHorrors-v1.0-beta.4-release.apk"
+   href="https://github.com/ALJE0123456789/HORROR-HOSTEL/releases/download/v1.0-beta.2/HostelHorrors-v1.0-beta.2.apk"
    download="HostelHorrors.apk"
    target="_blank" rel="noopener">
   ⬇️ Download APK
@@ -66,6 +66,9 @@
       <li><b>Tab</b> — checklist &nbsp;·&nbsp; <b>Esc / P</b> — pause</li>
       <li class="touch-only"><b>Phone</b> — left stick moves · drag the screen to look · <b>✋</b> uses · <b>📋</b> checklist · <b>⏸</b> pauses</li>
       <li>You carry only <b>one item</b> at a time</li>
+      <li>Your phone needs <b>charging</b> <i>and</i> <b>Wi-Fi</b> — drop the <b>ROUTER</b> to get the safe's OTP (ghosts love Wi-Fi!)</li>
+      <li>The <b>lift</b> is fast... but sometimes something rides with you 👻</li>
+      <li><b>💀 NIGHTMARE</b> — one night only. Objects move every 30 s, power cuts, 4+ ghosts. Has its own leaderboard!</li>
       <li>Find keys and tools, open locked rooms, escape the house, then open the <b>GATE</b></li>
       <li>Ghosts <b>see and hear</b> you, open doors and climb stairs</li>
       <li>Hide <b>under beds</b>, in <b>cupboards</b> or <b>lockers</b></li>
@@ -77,6 +80,7 @@
 
 <!-- ============ GHOST SELECTION ============ -->
 <div id="ghostSelect" class="screen">
+  <svg id="nmCracks" aria-hidden="true" preserveAspectRatio="xMidYMid slice"></svg>
   <div class="menu-content wide">
     <h2>CHOOSE YOUR HAUNTING</h2>
     <p class="subtitle">Select who will hunt you tonight. At least 1, up to 6.</p>
@@ -90,6 +94,7 @@
         <button class="diff-btn" data-diff="easy">EASY<small> · 7 days</small></button>
         <button class="diff-btn active" data-diff="normal">NORMAL<small> · 5 days</small></button>
         <button class="diff-btn" data-diff="hard">HARD<small> · 3 days</small></button>
+        <button class="diff-btn nightmare" data-diff="nightmare">💀 NIGHTMARE<small> · 1 night</small></button>
       </div>
       <div class="button-row">
         <button class="menu-btn secondary" id="ghostBack">BACK</button>
@@ -103,6 +108,7 @@
 <div id="gameScreen" class="screen">
   <div id="danger"></div>
   <div id="hideOverlay"></div>
+  <div id="nmFlash"></div>
 
   <div id="hud">
     <div id="hudTopLeft">
@@ -117,6 +123,7 @@
     <div id="crosshair"></div>
     <div id="prompt"></div>
     <div id="toast"></div>
+    <div id="nmHud">🔀 OBJECTS MOVE IN 30s</div>
     <div id="lockHint">Click to look around</div>
   </div>
 
@@ -176,11 +183,6 @@
     <div class="caption"><b id="scareName"></b><span id="scareLine"></span></div>
   </div>
 
-  <div id="bsod">
-    <div class="face">:(</div>
-    <div class="txt">Your hostel life ran into a problem and needs to restart. Too many ghosts, not enough days. We're collecting some error info and getting you back to being haunted.</div>
-  </div>
-
   <div id="pauseScreen" class="screen">
     <div class="menu-content">
       <h2>PAUSED</h2>
@@ -212,9 +214,17 @@
 
 <!-- ============ GAME OVER ============ -->
 <div id="overScreen" class="screen">
-  <div class="menu-content">
+  <!-- shown only if assets/gameover_hostel.mp4 is missing -->
+  <div class="go-fallback">
     <h1 class="end-title lose">GAME OVER</h1>
     <p class="end-text">You are now a permanent hostel resident.<br/>Fees are due on the 5th.</p>
+  </div>
+  <video id="overVideo" playsinline webkit-playsinline preload="none" disablepictureinpicture>
+    <source src="assets/gameover_hostel.mp4" type="video/mp4" />
+  </video>
+  <button id="overSkip" class="go-skip" type="button">SKIP ▶</button>
+  <div id="overUnmute" class="go-unmute">🔊 Tap for sound</div>
+  <div class="go-buttons">
     <button class="menu-btn" id="overAgain">TRY AGAIN</button>
     <button class="menu-btn secondary" id="overMenu">MAIN MENU</button>
   </div>
@@ -279,18 +289,23 @@
 <!-- ============ LEADERBOARD MODAL ============ -->
 <div id="leaderboardModal" class="fb-modal">
   <div class="fb-modal-box">
-    <h2>🏆 FASTEST ESCAPES</h2>
-    <p class="fb-sub">Top 10 players who escaped in minimum time</p>
+    <h2 id="lbTitle">🏆 FASTEST ESCAPES</h2>
+    <div class="lb-tabs">
+      <button type="button" class="lb-tab active" data-board="normal">🏆 CLASSIC</button>
+      <button type="button" class="lb-tab nm" data-board="nightmare">💀 NIGHTMARE</button>
+    </div>
+    <p class="fb-sub" id="lbSub">Top 10 players who escaped in minimum time</p>
     <div id="leaderboardList">Loading...</div>
     <button class="menu-btn secondary" id="closeLeaderboard">CLOSE</button>
   </div>
 </div>
 
+
 <script type="importmap">
 {
   "imports": {
-    "three": "./libs/three.module.js",
-    "three/addons/": "./libs/addons/"
+    "three": "https://unpkg.com/three@0.160.0/build/three.module.js",
+    "three/addons/": "https://unpkg.com/three@0.160.0/examples/jsm/"
   }
 }
 </script>
@@ -298,6 +313,7 @@
 <script type="module" src="game.js"></script>
 
 <script src="firebase-leaderboard.js" defer></script>
+
 
 <script src="custom-ghosts.js" defer></script>
 

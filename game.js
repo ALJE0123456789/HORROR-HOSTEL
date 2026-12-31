@@ -33,9 +33,10 @@ const EL = { x: 11.4, hz: 1.5, cx: 12.7 };
 const YARD = { x0: -21, x1: 21, z0: -14, z1: 27 };
 
 const DIFFICULTY = {
-  easy:   { label: 'EASY',   days: 7, wander: 1.1, chase: 2.7, view: 9,  angle: 0.85, lose: 4, hear: 0.7 },
-  normal: { label: 'NORMAL', days: 5, wander: 1.4, chase: 3.3, view: 12, angle: 0.95, lose: 6, hear: 1.0 },
-  hard:   { label: 'HARD',   days: 3, wander: 1.8, chase: 4.3, view: 16, angle: 1.1,  lose: 9, hear: 1.35 },
+  easy:   { label: 'EASY',   days: 7, wander: 1.1, chase: 2.7, view: 9,  angle: 0.85, lose: 4, hear: 0.7, wifi: 5 },
+  normal: { label: 'NORMAL', days: 5, wander: 1.4, chase: 3.3, view: 12, angle: 0.95, lose: 6, hear: 1.0, wifi: 8 },
+  hard:   { label: 'HARD',   days: 3, wander: 1.8, chase: 4.3, view: 16, angle: 1.1,  lose: 9, hear: 1.35, wifi: 10 },
+  nightmare: { label: 'NIGHTMARE', days: 1, wander: 2.1, chase: 4.7, view: 19, angle: 1.2, lose: 11, hear: 1.6, wifi: 14, minGhosts: 4, wait: 4 },
 };
 
 /* face = [centre x, centre y, width, height] as fractions of the photo, then tilt in degrees.
@@ -86,6 +87,7 @@ let renderer, scene, camera, controls, clock;
 let flashLight, scareLight, hemiLight, ambientLight;
 let lightPool = [];
 let difficulty = 'normal';
+const isNightmare = () => difficulty === 'nightmare';
 GHOST_DEFS.forEach((d) => { d.defaultImg = d.img; d.defaultVoice = d.voice; d.custom = false; d.customVoice = false; });
 let selectedGhostIndices = [0, 1, 2];
 
@@ -93,7 +95,7 @@ const S = {
   playing: false, paused: false, over: false, modal: null,
   day: 1, feet: 0, camY: EYE_H, floor: 0, crouch: false, flashOn: true,
   held: null, hiding: null, scare: null, cutscene: 0, time: 0,
-  flags: {}, code: '0000', focus: null, stepDist: 0, expectUnlock: false,
+  flags: {}, code: '0000', focus: null, stepDist: 0, expectUnlock: false, wifiT: 0,
 };
 
 let keys = {};
@@ -235,6 +237,12 @@ const sfx = {
   drop: () => { noise(0.2, 0.5, 260); tone(90, 0.2, 'sine', 0.3); },
   hammer: () => { for (let i = 0; i < 3; i++) { noise(0.12, 0.6, 1100, 'bandpass', i * 0.3); tone(130, 0.14, 'square', 0.2, i * 0.3); } noise(0.6, 0.5, 700, 'lowpass', 0.9); },
   unlock: () => { tone(1500, 0.06, 'square', 0.12); tone(750, 0.1, 'square', 0.12, 0.09); },
+  // nightmare selected: glass-shattering crack + deep boom
+  crack: () => {
+    noise(0.05, 0.9, 3500, 'highpass'); noise(0.09, 0.8, 1800, 'bandpass', 0.07);
+    noise(0.05, 0.7, 4500, 'highpass', 0.16); noise(0.12, 0.6, 2200, 'bandpass', 0.24); noise(0.07, 0.5, 5000, 'highpass', 0.37);
+    tone(55, 0.9, 'sine', 0.38, 0, 28); noise(0.9, 0.25, 160, 'lowpass', 0.05); tone(130, 0.5, 'sawtooth', 0.06, 0.1, 40);
+  },
   snap: () => { noise(0.15, 0.7, 2500, 'highpass'); tone(2000, 0.1, 'square', 0.15, 0, 300); },
   beep: (f = 900) => tone(f, 0.08, 'square', 0.1),
   wrong: () => { tone(160, 0.35, 'square', 0.18); },
@@ -383,6 +391,151 @@ function plasterTex(base) {
   });
 }
 
+const handFont = (sz) => `italic bold ${sz}px "Segoe Print","Comic Sans MS","Bradley Hand",cursive`;
+const rjit = (a, b) => a + Math.random() * (b - a);
+
+/* painted hostel wall: 8 m x 3.6 m, two-tone with oil-paint dado, skirting, damp, cracks, peeling, switchboards, marker scribbles.
+   v = 0 is the floor, so the dado is at the same height on every floor. */
+function hostelWallTex(base, dado, scribbles) {
+  return canvasTex(1024, 512, (x, W, H) => {
+    const m = H / FH, pm = W / 8;
+    const dadoTop = H - 1.15 * m;
+    x.fillStyle = base; x.fillRect(0, 0, W, H);
+    for (let i = 0; i < 280; i++) {                                   // roller streaks
+      x.fillStyle = `rgba(${Math.random() < 0.5 ? '255,255,255' : '0,0,0'},${rjit(0.012, 0.035)})`;
+      x.fillRect(rjit(0, W), 0, rjit(3, 16), dadoTop);
+    }
+    speckle(x, W, dadoTop, 7500, 0.07, 2.5);
+    for (let i = 0; i < 16; i++) {                                    // damp stains (ceiling edge + low)
+      const px = rjit(0, W), py = Math.random() < 0.65 ? rjit(0, 70) : rjit(dadoTop - 120, dadoTop), r = rjit(26, 80);
+      const g = x.createRadialGradient(px, py, 2, px, py, r);
+      g.addColorStop(0, 'rgba(40,28,14,0.26)'); g.addColorStop(1, 'rgba(40,28,14,0)');
+      x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2);
+    }
+    for (let i = 0; i < 26; i++) {                                    // rain/damp drips
+      const px = rjit(0, W), len = rjit(50, 210), g = x.createLinearGradient(0, 0, 0, len);
+      g.addColorStop(0, 'rgba(50,34,16,0.20)'); g.addColorStop(1, 'rgba(50,34,16,0)');
+      x.fillStyle = g; x.fillRect(px, 0, rjit(2, 7), len);
+    }
+    for (let i = 0; i < 7; i++) {                                     // peeling paint patches
+      const cx = rjit(40, W - 40), cy = rjit(40, dadoTop - 40), r = rjit(14, 34);
+      x.beginPath();
+      for (let a = 0; a < 9; a++) { const ang = a / 9 * 6.283, rr = r * rjit(0.6, 1.2); x[a ? 'lineTo' : 'moveTo'](cx + Math.cos(ang) * rr * 1.4, cy + Math.sin(ang) * rr); }
+      x.closePath(); x.fillStyle = 'rgba(120,112,90,0.55)'; x.fill();
+      x.strokeStyle = 'rgba(255,255,255,0.18)'; x.lineWidth = 1.5; x.stroke();
+      x.fillStyle = 'rgba(0,0,0,0.18)'; x.fillRect(cx - r, cy + r * 0.5, r * 2.2, 3);
+    }
+    x.lineCap = 'round';
+    for (let i = 0; i < 5; i++) {                                     // cracks
+      let cx = rjit(30, W - 30), cy = rjit(10, dadoTop - 100);
+      x.strokeStyle = 'rgba(22,15,10,0.6)'; x.lineWidth = rjit(1, 2.2); x.beginPath(); x.moveTo(cx, cy);
+      for (let s = 0; s < 12; s++) { cx += rjit(-14, 14); cy += rjit(8, 22); x.lineTo(cx, cy); if (Math.random() < 0.2) { x.moveTo(cx, cy); } }
+      x.stroke();
+    }
+    // switch board + socket (every wall repeat), scorch mark above it
+    const sx = pm * rjit(0.5, 1.2), sy = H - 1.3 * m;
+    const sg = x.createRadialGradient(sx + 18, sy - 40, 3, sx + 18, sy - 40, 60); sg.addColorStop(0, 'rgba(0,0,0,0.28)'); sg.addColorStop(1, 'rgba(0,0,0,0)');
+    x.fillStyle = sg; x.fillRect(sx - 50, sy - 110, 130, 130);
+    x.fillStyle = '#d9d2b8'; x.fillRect(sx, sy - 30, 38, 62); x.strokeStyle = '#6d6650'; x.lineWidth = 2; x.strokeRect(sx, sy - 30, 38, 62);
+    x.fillStyle = '#8b856f'; x.fillRect(sx + 9, sy - 21, 8, 13); x.fillRect(sx + 22, sy - 21, 8, 13);
+    x.fillStyle = '#2a2722'; x.beginPath(); x.arc(sx + 19, sy + 16, 7, 0, 7); x.fill(); x.fillRect(sx + 12, sy + 13, 3, 6); x.fillRect(sx + 23, sy + 13, 3, 6);
+    x.strokeStyle = 'rgba(15,12,10,0.8)'; x.lineWidth = 3; x.beginPath(); x.moveTo(sx + 19, sy - 30); x.bezierCurveTo(sx + 40, sy - 90, sx - 10, sy - 130, sx + 30, sy - 190); x.stroke();   // loose wire
+    // pencil tally marks
+    let tx = pm * rjit(2.3, 3.2); const ty = H - rjit(1.5, 1.9) * m;
+    x.strokeStyle = 'rgba(40,40,52,0.75)'; x.lineWidth = 2;
+    for (let g = 0; g < 3; g++) { for (let t = 0; t < 4; t++) { x.beginPath(); x.moveTo(tx + t * 6, ty); x.lineTo(tx + t * 6 + 1, ty + 26); x.stroke(); }
+      x.beginPath(); x.moveTo(tx - 4, ty + 20); x.lineTo(tx + 26, ty + 6); x.stroke(); tx += 40; }
+    // sticker
+    const kx = pm * rjit(4.4, 5.2), ky = H - rjit(1.6, 2.2) * m;
+    x.fillStyle = pick(['#d94a6a', '#e3b73b', '#4aa3d9', '#58b36b']); x.beginPath(); x.arc(kx, ky, 17, 0, 7); x.fill();
+    x.fillStyle = '#222'; x.fillRect(kx - 7, ky - 5, 4, 4); x.fillRect(kx + 3, ky - 5, 4, 4); x.beginPath(); x.arc(kx, ky + 3, 7, 0.1, 3.0); x.lineWidth = 2; x.strokeStyle = '#222'; x.stroke();
+    // taped paper notes
+    for (let i = 0; i < 2; i++) {
+      const px = pm * (5.7 + i * 1.1) + rjit(-8, 8), py = H - rjit(1.5, 2.1) * m;
+      x.save(); x.translate(px, py); x.rotate(rjit(-0.08, 0.08));
+      x.fillStyle = '#e1dccb'; x.fillRect(-20, -26, 40, 52); x.fillStyle = 'rgba(200,190,150,0.7)'; x.fillRect(-9, -31, 18, 8);
+      x.fillStyle = 'rgba(40,40,60,0.55)'; for (let l = 0; l < 7; l++) x.fillRect(-15, -17 + l * 6, rjit(18, 30), 2);
+      x.restore();
+    }
+    // marker scribbles
+    x.fillStyle = 'rgba(20,24,48,0.78)';
+    scribbles.forEach((t, i) => { x.save(); x.translate(40 + i * 500 + rjit(0, 40), H - rjit(2.2, 2.7) * m); x.rotate(rjit(-0.05, 0.05)); x.font = handFont(24); x.fillText(t, 0, 0); x.restore(); });
+    // ---- oil-paint dado ----
+    x.fillStyle = dado; x.fillRect(0, dadoTop, W, H - dadoTop);
+    const dg = x.createLinearGradient(0, dadoTop, 0, H);
+    dg.addColorStop(0, 'rgba(255,255,255,0.10)'); dg.addColorStop(0.5, 'rgba(255,255,255,0)'); dg.addColorStop(1, 'rgba(0,0,0,0.25)');
+    x.fillStyle = dg; x.fillRect(0, dadoTop, W, H - dadoTop);
+    for (let i = 0; i < 130; i++) { x.fillStyle = `rgba(255,255,255,${rjit(0.015, 0.05)})`; x.fillRect(rjit(0, W), dadoTop, rjit(2, 7), H - dadoTop); }
+    for (let i = 0; i < 1100; i++) {                                  // chipped paint showing plaster
+      x.fillStyle = Math.random() < 0.6 ? '#8d8670' : 'rgba(0,0,0,0.3)';
+      const yy = Math.random() < 0.6 ? rjit(dadoTop, dadoTop + 90) : rjit(dadoTop, H);
+      x.fillRect(rjit(0, W), yy, rjit(1, 5), rjit(1, 4));
+    }
+    for (let i = 0; i < 40; i++) { x.fillStyle = `rgba(0,0,0,${rjit(0.08, 0.2)})`; x.fillRect(rjit(0, W), rjit(H - 0.5 * m, H - 0.14 * m), rjit(10, 48), rjit(2, 5)); }  // scuffs
+    x.fillStyle = 'rgba(255,255,255,0.3)'; x.fillRect(0, dadoTop - 5, W, 2);          // dado trim
+    x.fillStyle = '#c9c0a3'; x.fillRect(0, dadoTop - 3, W, 5);
+    x.fillStyle = 'rgba(0,0,0,0.45)'; x.fillRect(0, dadoTop + 2, W, 4);
+    x.fillStyle = '#17120e'; x.fillRect(0, H - 0.13 * m, W, 0.13 * m);                 // skirting
+    x.fillStyle = 'rgba(255,255,255,0.14)'; x.fillRect(0, H - 0.13 * m, W, 2);
+    x.fillStyle = 'rgba(0,0,0,0.22)'; x.fillRect(0, 0, W, 0.1 * m);                     // cornice shadow
+    x.fillStyle = 'rgba(255,255,255,0.10)'; x.fillRect(0, 0.1 * m, W, 2);
+  });
+}
+
+function terrazzoTex() {
+  return canvasTex(512, 512, (x) => {
+    x.fillStyle = '#58544f'; x.fillRect(0, 0, 512, 512);
+    speckle(x, 512, 512, 4000, 0.1, 2);
+    const cols = ['#8c867c', '#aaa398', '#3b3835', '#7a5a4a', '#6a6f73', '#c9c2b3', '#9a8f7a'];
+    for (let i = 0; i < 1500; i++) {
+      x.fillStyle = pick(cols); x.beginPath();
+      const cx = rjit(0, 512), cy = rjit(0, 512), r = rjit(1.5, 6);
+      for (let a = 0; a < 5; a++) { const ang = a / 5 * 6.283 + rjit(0, 1), rr = r * rjit(0.6, 1.2); x[a ? 'lineTo' : 'moveTo'](cx + Math.cos(ang) * rr, cy + Math.sin(ang) * rr); }
+      x.closePath(); x.fill();
+    }
+    for (let i = 0; i < 9; i++) {                                    // dirt / mop marks
+      const px = rjit(0, 512), py = rjit(0, 512), r = rjit(40, 110), g = x.createRadialGradient(px, py, 4, px, py, r);
+      g.addColorStop(0, 'rgba(25,18,10,0.25)'); g.addColorStop(1, 'rgba(25,18,10,0)'); x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2);
+    }
+    for (const p of [0, 256, 512]) {                                 // brass divider strips every metre
+      x.fillStyle = '#a88a3c'; x.fillRect(p - 2, 0, 4, 512); x.fillRect(0, p - 2, 512, 4);
+      x.fillStyle = 'rgba(0,0,0,0.5)'; x.fillRect(p + 2, 0, 2, 512); x.fillRect(0, p + 2, 512, 2);
+    }
+    x.strokeStyle = 'rgba(15,12,10,0.6)'; x.lineWidth = 1.5;         // hairline cracks
+    for (let i = 0; i < 3; i++) { let cx = rjit(20, 490), cy = rjit(20, 490); x.beginPath(); x.moveTo(cx, cy); for (let s = 0; s < 9; s++) { cx += rjit(-14, 14); cy += rjit(-14, 14); x.lineTo(cx, cy); } x.stroke(); }
+  });
+}
+
+function brickTex() {
+  return canvasTex(512, 512, (x) => {
+    x.fillStyle = '#6a5e55'; x.fillRect(0, 0, 512, 512);              // mortar
+    for (let r = 0; r < 16; r++) for (let c = -1; c < 9; c++) {
+      const ox = c * 64 + (r % 2 ? 32 : 0);
+      x.fillStyle = `hsl(${rjit(6, 20)},${rjit(28, 46)}%,${rjit(22, 34)}%)`;
+      x.fillRect(ox + 2, r * 32 + 2, 60, 28);
+      x.fillStyle = 'rgba(255,255,255,0.05)'; x.fillRect(ox + 2, r * 32 + 2, 60, 3);
+    }
+    speckle(x, 512, 512, 2600, 0.14, 2.5);
+    for (let i = 0; i < 12; i++) {                                    // soot / damp streaks
+      const px = rjit(0, 512), len = rjit(80, 300), g = x.createLinearGradient(0, 0, 0, len);
+      g.addColorStop(0, 'rgba(15,12,10,0.28)'); g.addColorStop(1, 'rgba(15,12,10,0)'); x.fillStyle = g; x.fillRect(px, rjit(0, 200), rjit(6, 22), len);
+    }
+  });
+}
+
+function ceilTex() {
+  return canvasTex(256, 256, (x) => {
+    x.fillStyle = '#3d3b46'; x.fillRect(0, 0, 256, 256);
+    speckle(x, 256, 256, 1600, 0.08, 2);
+    for (let i = 0; i < 4; i++) {                                     // water-damage rings
+      const px = rjit(30, 226), py = rjit(30, 226), r = rjit(22, 52), g = x.createRadialGradient(px, py, r * 0.5, px, py, r);
+      g.addColorStop(0, 'rgba(70,50,20,0.0)'); g.addColorStop(0.85, 'rgba(70,50,20,0.28)'); g.addColorStop(1, 'rgba(70,50,20,0)');
+      x.fillStyle = g; x.fillRect(px - r, py - r, r * 2, r * 2);
+    }
+    x.strokeStyle = 'rgba(0,0,0,0.25)'; x.lineWidth = 2; x.strokeRect(0, 0, 256, 256);
+  });
+}
+
 function makeGlowTex() {
   return canvasTex(128, 128, (x) => {
     const g = x.createRadialGradient(64, 64, 0, 64, 64, 64);
@@ -400,28 +553,12 @@ function glowMat(color, intensity = 1.5) {
 
 function initMaterials() {
   GLOW_TEX = makeGlowTex();
-  MATS.wall0 = std({ map: plasterTex('#6d7568') });
-  MATS.wall1 = std({ map: plasterTex('#7c6e5c') });
-  MATS.wall2 = std({ map: plasterTex('#5f6b7c') });
-  MATS.wall3 = std({ map: plasterTex('#6e5c74') });
-  MATS.ext = std({ map: canvasTex(256, 256, (x) => {
-    x.fillStyle = '#4a3b36'; x.fillRect(0, 0, 256, 256);
-    for (let r = 0; r < 8; r++) for (let c = -1; c < 4; c++) {
-      const ox = c * 64 + (r % 2 ? 32 : 0);
-      x.fillStyle = `hsl(${rand(8, 20)},${rand(28, 40)}%,${rand(24, 34)}%)`;
-      x.fillRect(ox + 2, r * 32 + 2, 60, 28);
-    }
-    speckle(x, 256, 256, 900, 0.15);
-  }) });
-  MATS.tile = std({ map: canvasTex(256, 256, (x) => {
-    for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) {
-      x.fillStyle = (i + j) % 2 ? '#56505e' : '#454049';
-      x.fillRect(i * 64, j * 64, 64, 64);
-    }
-    x.strokeStyle = '#1c1920'; x.lineWidth = 3;
-    for (let i = 0; i <= 256; i += 64) { x.beginPath(); x.moveTo(i, 0); x.lineTo(i, 256); x.moveTo(0, i); x.lineTo(256, i); x.stroke(); }
-    speckle(x, 256, 256, 1800, 0.12);
-  }) });
+  MATS.wall0 = std({ map: hostelWallTex('#707a69', '#2f4a3d', ['MESS FOOD = 0 STARS', 'Room 7 owes Rs 200']) });
+  MATS.wall1 = std({ map: hostelWallTex('#827460', '#5a2a2c', ['WIFI PASS: ask warden', 'DAY 142 of exams']) });
+  MATS.wall2 = std({ map: hostelWallTex('#66738a', '#263a57', ['sleep > attendance', 'who took my charger??']) });
+  MATS.wall3 = std({ map: hostelWallTex('#74607c', '#3a2a4a', ['LIGHTS OUT 10:30', 'do not trust the lift']) });
+  MATS.ext = std({ map: brickTex() });
+  MATS.tile = std({ map: terrazzoTex() });
   const woodTex = (base, line) => canvasTex(256, 256, (x) => {
     x.fillStyle = base; x.fillRect(0, 0, 256, 256);
     x.strokeStyle = line;
@@ -438,7 +575,7 @@ function initMaterials() {
   MATS.door = std({ map: woodTex('#6a4428', 'rgba(25,12,5,0.5)') });
   MATS.stair = std({ map: woodTex('#5e4029', 'rgba(20,10,4,0.5)') });
   MATS.plank = std({ map: woodTex('#9a7246', 'rgba(60,35,12,0.5)') });
-  MATS.ceil = std({ color: 0x3a3844 });
+  MATS.ceil = std({ map: ceilTex() });
   MATS.roof = std({ color: 0x241f26 });
   MATS.nosing = std({ color: 0xc9a227, emissive: 0x3a2d05 });
   MATS.metal = std({ color: 0x59616d, roughness: 0.45, metalness: 0.6 });
@@ -479,6 +616,18 @@ function initMaterials() {
   MATS.screen = std({ map: canvasTex(128, 96, (x) => {
     for (let i = 0; i < 2000; i++) { const v = rand(30, 220) | 0; x.fillStyle = `rgb(${v},${v},${v + 20})`; x.fillRect(rand(0, 128), rand(0, 96), 3, 2); }
   }), emissive: 0x8899bb, emissiveIntensity: 0.7 });
+}
+
+/* walls: 8 m wide texture, floor at v = 0, 3.6 m tall -> dado/skirting at the same height on every floor */
+function wallUV(geo, base) {
+  const p = geo.attributes.position, n = geo.attributes.normal, uv = geo.attributes.uv;
+  for (let i = 0; i < p.count; i++) {
+    // sign by facing direction so painted text never appears mirrored
+    const nx = n.getX(i), nz = n.getZ(i);
+    const u = nx > 0.5 ? -p.getZ(i) : nx < -0.5 ? p.getZ(i) : nz < -0.5 ? -p.getX(i) : p.getX(i);
+    const v = Math.abs(n.getY(i)) > 0.5 ? (Math.abs(n.getX(i)) > 0.5 ? p.getZ(i) : p.getZ(i)) : p.getY(i) - base;
+    uv.setXY(i, u / 8, v / FH);
+  }
 }
 
 /* world-space UVs so textures never stretch */
@@ -525,7 +674,7 @@ function addBox(x, y, z, w, h, d, matKey, o = {}) {
   if (o.rx) geo.rotateX(o.rx);
   if (o.rz) geo.rotateZ(o.rz);
   geo.translate(x, y + h / 2, z);
-  worldUV(geo, o.uv || 2);
+  if (/^wall[0-3]$/.test(matKey)) wallUV(geo, (o.floor ?? 0) * FH); else worldUV(geo, o.uv || 2);
   batch(o.floor ?? 0, matKey, geo);
   if (o.collide) addCollider(x - w / 2, x + w / 2, y, y + h, z - d / 2, z + d / 2, { sight: !!o.sight });
 }
@@ -946,6 +1095,134 @@ function furnish(r) {
   addLamp(X(3), y + 3.05, Z(4.2), f, { power: r.type === 'mine' ? 7 : 4.2, flicker: Math.random() < 0.25, color: pick([0xffcf8a, 0xffe0b0, 0xa8c4ff]) });
 }
 
+/* ---------------- HOSTEL DECOR ---------------- */
+const fans = [];
+const POSTERS = [];
+
+function paperTex(w, h, draw) { return canvasTex(w, h, draw, false); }
+function planeOn(tex, w, h, x, y, z, rotY, floor, glow = 0.3) {
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), std({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: glow }));
+  m.position.set(x, y, z); m.rotation.y = rotY;
+  groupFor(floor).add(m);
+  return m;
+}
+
+function posterTex(kind) {
+  return paperTex(256, 384, (c, w, h) => {
+    const sky = (a, b) => { const g = c.createLinearGradient(0, 0, 0, h); g.addColorStop(0, a); g.addColorStop(1, b); c.fillStyle = g; c.fillRect(0, 0, w, h); };
+    c.textAlign = 'center'; c.textBaseline = 'middle';
+    if (kind === 0) {                 // cricket
+      sky('#1c4a8c', '#2e7d32'); c.fillStyle = '#e8dfc0'; for (let i = 0; i < 3; i++) c.fillRect(96 + i * 30, 170, 8, 120);
+      c.fillRect(92, 165, 70, 6); c.fillStyle = '#c62828'; c.beginPath(); c.arc(190, 120, 18, 0, 7); c.fill();
+      c.fillStyle = '#fff'; c.font = 'bold 34px sans-serif'; c.fillText('CRICKET', w / 2, 50); c.fillText('FEVER', w / 2, 88);
+      c.font = 'bold 18px sans-serif'; c.fillText('HOSTEL CUP', w / 2, 340);
+    } else if (kind === 1) {          // periodic table
+      c.fillStyle = '#f3efe0'; c.fillRect(0, 0, w, h);
+      const pal = ['#e57373', '#ffb74d', '#fff176', '#81c784', '#64b5f6', '#ba68c8'];
+      for (let r = 0; r < 7; r++) for (let q = 0; q < 12; q++) { if (r < 3 && q > 1 && q < 10) continue; c.fillStyle = pal[(r + q * 2) % 6]; c.fillRect(14 + q * 19, 80 + r * 30, 17, 26); }
+      c.fillStyle = '#222'; c.font = 'bold 26px sans-serif'; c.fillText('ELEMENTS', w / 2, 40); c.font = '15px sans-serif'; c.fillText('(nobody understands)', w / 2, 300);
+    } else if (kind === 2) {          // timetable
+      c.fillStyle = '#fbf6e2'; c.fillRect(0, 0, w, h); c.strokeStyle = '#444'; c.lineWidth = 2;
+      for (let r = 0; r <= 8; r++) { c.beginPath(); c.moveTo(14, 70 + r * 36); c.lineTo(242, 70 + r * 36); c.stroke(); }
+      for (let q = 0; q <= 5; q++) { c.beginPath(); c.moveTo(14 + q * 45.6, 70); c.lineTo(14 + q * 45.6, 358); c.stroke(); }
+      c.fillStyle = 'rgba(200,60,60,0.5)'; for (let i = 0; i < 9; i++) c.fillRect(16 + rand(0, 4) * 45.6, 72 + rand(1, 7) * 36, 42, 32);
+      c.fillStyle = '#222'; c.font = 'bold 28px sans-serif'; c.fillText('TIME TABLE', w / 2, 36);
+    } else if (kind === 3) {          // motivation
+      sky('#ff9a3c', '#3a1c5a'); c.fillStyle = '#ffe9a8'; c.beginPath(); c.arc(128, 210, 52, 0, 7); c.fill();
+      c.fillStyle = '#1a1030'; c.fillRect(0, 262, w, 122);
+      c.fillStyle = '#fff'; c.font = 'bold 30px sans-serif'; c.fillText('WAKE UP!', w / 2, 48); c.font = 'bold 15px sans-serif';
+      c.fillText('ATTENDANCE 75%', w / 2, 316); c.fillText('is not a suggestion', w / 2, 340);
+    } else if (kind === 4) {          // mess menu
+      c.fillStyle = '#fdf1c7'; c.fillRect(0, 0, w, h); c.fillStyle = '#b3261e'; c.fillRect(0, 0, w, 62);
+      c.fillStyle = '#fff'; c.font = 'bold 30px sans-serif'; c.fillText('MESS MENU', w / 2, 32);
+      c.fillStyle = '#222'; c.font = 'bold 17px sans-serif'; c.textAlign = 'left';
+      ['MON  dal + sadness', 'TUE  rice + dal', 'WED  dal + rice', 'THU  mystery curry', 'FRI  rice + rice', 'SAT  dal (fancy)', 'SUN  BIRYANI*'].forEach((t, i) => c.fillText(t, 18, 96 + i * 36));
+      c.font = '12px sans-serif'; c.fillText('*rice. with hope.', 18, 372);
+    } else {                          // lofi moon + cat
+      sky('#0d1b3d', '#31205a'); c.fillStyle = '#f4efd0'; c.beginPath(); c.arc(150, 120, 46, 0, 7); c.fill();
+      c.fillStyle = '#0d1b3d'; c.beginPath(); c.arc(168, 108, 42, 0, 7); c.fill();
+      c.fillStyle = '#05060f'; c.fillRect(70, 280, 120, 90); c.beginPath(); c.arc(130, 268, 34, 0, 7); c.fill();
+      c.beginPath(); c.moveTo(100, 246); c.lineTo(106, 214); c.lineTo(122, 240); c.fill(); c.beginPath(); c.moveTo(160, 246); c.lineTo(154, 214); c.lineTo(138, 240); c.fill();
+      c.fillStyle = '#ffe14d'; c.fillRect(114, 262, 8, 8); c.fillRect(138, 262, 8, 8);
+      c.fillStyle = '#fff'; c.font = 'bold 26px sans-serif'; c.textAlign = 'center'; c.fillText('LOFI NIGHTS', w / 2, 40);
+    }
+    c.strokeStyle = 'rgba(0,0,0,0.5)'; c.lineWidth = 6; c.strokeRect(0, 0, w, h);
+  });
+}
+function addPoster(x, y, z, rotY, floor, kind) {
+  POSTERS[kind] = POSTERS[kind] || posterTex(kind);
+  planeOn(POSTERS[kind], 0.62, 0.93, x, y, z, rotY, floor, 0.22);
+}
+
+const BOARD_TITLES = ['MESS TIMINGS', 'LIGHTS OUT 10:30', 'WARDEN NOTICE', 'LOST: 1 SOCK', 'NO LOUD MUSIC', 'EXAM TIME TABLE', 'FEES DUE ON 5TH', 'WIFI DOWN AGAIN', 'ROOM INSPECTION', 'HOSTEL RULES'];
+function noticeBoard(x, y, z, rotY, floor) {
+  const tex = paperTex(512, 384, (c, w, h) => {
+    c.fillStyle = '#5a3a1f'; c.fillRect(0, 0, w, h);
+    c.fillStyle = '#a67c4a'; c.fillRect(14, 14, w - 28, h - 28);
+    for (let i = 0; i < 2600; i++) { c.fillStyle = Math.random() < 0.5 ? 'rgba(60,35,15,0.3)' : 'rgba(255,220,160,0.25)'; c.fillRect(rjit(14, w - 14), rjit(14, h - 14), 2, 2); }
+    const titles = BOARD_TITLES.slice().sort(() => Math.random() - 0.5);
+    for (let i = 0; i < 7; i++) {
+      const pw = rjit(96, 128), ph = rjit(84, 112), px = 26 + (i % 4) * 118 + rjit(-6, 6), py = 28 + Math.floor(i / 4) * 170 + rjit(-8, 8);
+      c.save(); c.translate(px + pw / 2, py + ph / 2); c.rotate(rjit(-0.07, 0.07));
+      c.fillStyle = 'rgba(0,0,0,0.3)'; c.fillRect(-pw / 2 + 3, -ph / 2 + 3, pw, ph);
+      c.fillStyle = pick(['#f2eedd', '#f8f3c2', '#dff0f7', '#f7dcdc', '#e4f2d8']); c.fillRect(-pw / 2, -ph / 2, pw, ph);
+      c.fillStyle = '#b3261e'; c.font = 'bold 11px sans-serif'; c.textAlign = 'center'; c.fillText(titles[i], 0, -ph / 2 + 16);
+      c.fillStyle = 'rgba(30,30,40,0.6)'; for (let l = 0; l < 6; l++) c.fillRect(-pw / 2 + 8, -ph / 2 + 28 + l * 9, rjit(pw * 0.4, pw - 20), 3);
+      c.fillStyle = '#d32f2f'; c.beginPath(); c.arc(0, -ph / 2 + 4, 5, 0, 7); c.fill();
+      c.restore();
+    }
+  });
+  planeOn(tex, 1.45, 1.09, x, y, z, rotY, floor, 0.3);
+}
+
+function fireExtinguisher(x, y, z, rotY, floor) {
+  const g = new THREE.Group(); g.position.set(x, y, z); g.rotation.y = rotY; groupFor(floor).add(g);
+  boxMesh(0.3, 0.42, 0.03, MATS.white, 0, 1.45, -0.02, g);
+  cylMesh(0.085, 0.085, 0.46, MATS.red, 0, 1.0, 0.05, g, 14);
+  cylMesh(0.05, 0.085, 0.08, MATS.red, 0, 1.27, 0.05, g, 14);
+  cylMesh(0.025, 0.025, 0.07, MATS.black, 0, 1.33, 0.05, g, 8);
+  boxMesh(0.1, 0.03, 0.03, MATS.black, 0.05, 1.33, 0.05, g);
+  boxMesh(0.16, 0.05, 0.03, MATS.iron, 0, 1.15, 0.02, g);
+  const tex = paperTex(128, 64, (c, w, h) => { c.fillStyle = '#b3261e'; c.fillRect(0, 0, w, h); c.fillStyle = '#fff'; c.font = 'bold 34px sans-serif'; c.textAlign = 'center'; c.textBaseline = 'middle'; c.fillText('FIRE', w / 2, h / 2 + 2); });
+  const s = new THREE.Mesh(new THREE.PlaneGeometry(0.3, 0.15), std({ map: tex, emissive: 0xffffff, emissiveMap: tex, emissiveIntensity: 0.25 }));
+  s.position.set(0, 1.78, -0.003); g.add(s);
+}
+
+function ceilingFan(x, ceilY, z, floor, speed) {
+  const g = new THREE.Group(); g.position.set(x, ceilY, z); groupFor(floor).add(g);
+  cylMesh(0.014, 0.014, 0.32, MATS.iron, 0, -0.16, 0, g, 6);
+  cylMesh(0.1, 0.1, 0.09, MATS.iron, 0, -0.35, 0, g, 12);
+  const blades = new THREE.Group(); blades.position.y = -0.38; g.add(blades);
+  for (let i = 0; i < 3; i++) {
+    const a = i * 2.094, arm = new THREE.Group(); arm.rotation.y = a; blades.add(arm);
+    boxMesh(0.62, 0.012, 0.12, MATS.white, 0.42, 0, 0, arm);
+    boxMesh(0.12, 0.02, 0.05, MATS.iron, 0.1, 0, 0, arm);
+  }
+  fans.push({ blades, speed, wob: Math.random() * 6 });
+}
+
+function decorRoom(r) {
+  const y = r.floor * FH, n = r.side === 'n';
+  const Z = (v) => (n ? -HZ + v : HZ - v);
+  const cx = (r.x0 + r.x1) / 2;
+  ceilingFan(cx, y + WH, Z(3.2), r.floor, Math.random() < 0.45 ? 0 : rjit(1.5, 4.5));
+  if (r.type === 'bed' || r.type === 'mine') {
+    const wx0 = r.x0 + (r.x0 <= -HX ? 0.2 : 0.14), wx1 = r.x1 - (r.x1 >= HX ? 0.2 : 0.14);
+    const kinds = [0, 1, 2, 3, 4, 5].sort(() => Math.random() - 0.5);
+    addPoster(wx0, y + 1.75, Z(3.2), Math.PI / 2, r.floor, kinds[0]);
+    addPoster(wx1, y + 1.75, Z(3.2), -Math.PI / 2, r.floor, kinds[1]);
+  }
+}
+
+function decorCorridor(k) {
+  const y = k * FH;
+  noticeBoard(-8, y + 1.75, -1.86, 0, k);
+  noticeBoard(8, y + 1.75, 1.86, Math.PI, k);
+  fireExtinguisher(-2.6, y, -1.88, 0, k);
+  fireExtinguisher(2.6, y, 1.88, Math.PI, k);
+  for (const x of [-6, 0, 6]) ceilingFan(x, y + WH, 0, k, Math.random() < 0.5 ? 0 : rjit(1.5, 4));
+}
+
 /* ---------------- DOORS ---------------- */
 const LOCK_INFO = {
   redkey: { name: 'RED KEY', color: 0xe23b3b },
@@ -1004,6 +1281,12 @@ function buildHouse() {
       if (k > 0) addPlane((x0 + x1) / 2, y - SLAB, (z0 + z1) / 2, x1 - x0, z1 - z0, 'ceil', k - 1, false);
     }
     if (k > 0) addBox(0, y - SLAB, ST.zf + 0.06, 4, SLAB, 0.12, 'stair', { floor: k });
+    if (k > 0) {
+      // the stairwell opening leaves a 20 cm slit in the walls at every floor level: fill it with wall
+      const wm = 'stair';
+      addBox(0, y - SLAB, -HZ + 0.08, 4.24, SLAB, 0.16, wm, { floor: k - 1 });
+      for (const sx of [-2, 2]) addBox(sx, y - SLAB, (-HZ + ST.zf) / 2, 0.24, SLAB, ST.zf + HZ, wm, { floor: k - 1 });
+    }
 
     // exterior walls: plaster inside, brick outside
     const front = k === 0 ? [{ c: 0, w: 2.2, h: 2.5 }] : [];
@@ -1048,6 +1331,7 @@ function buildHouse() {
       const room = { id: k + id, name, type, floor: k, x0, x1, side, doorX, spots: [] };
       rooms.push(room);
       furnish(room);
+      decorRoom(room);
       const dz = side === 'n' ? -2 : 2;
       const planks = lock === 'planks';
       room.door = makeDoor({ x: doorX, z: dz, y, floor: k, w: 1.4, h: 2.4, swing: side === 'n' ? 1 : -1,
@@ -1056,6 +1340,7 @@ function buildHouse() {
     }
 
     // corridor dressing
+    decorCorridor(k);
     fLocker(k, -8, 1.6, 'n');
     fLocker(k, 7.95, -1.6, 's');
     fLocker(k, -13.45, -1.3, 'e');
@@ -1224,9 +1509,13 @@ function updateElevator(dt) {
       elev.total = elev.t;
       elev.from = k;
       sfx.motor(elev.t);
+      // random jumpscare while the player rides the lift
+      elev.scareAt = inCabin() && Math.random() < (LIFT_SCARE_CHANCE[difficulty] || 0.25) ? 0.35 : null;
+      probeJumpscares();
     }
   } else if (elev.state === 'moving') {
-    elev.t -= dt;
+    if (elev.scareAt != null && inCabin() && !LS.active && 1 - elev.t / elev.total >= elev.scareAt) { elev.scareAt = null; startLiftScare(); }
+    if (!LS.active) elev.t -= dt;      // the lift 'stalls' during the scare
     const prog = clamp(1 - elev.t / elev.total, 0, 1);
     const at = Math.round(elev.from + (elev.target - elev.from) * prog);
     if (at !== elev.shown) { elev.shown = at; drawIndicator(at === 0 ? 'G' : String(at)); }
@@ -1256,6 +1545,115 @@ function updateElevator(dt) {
     elev.doors[i].left.position.z = -0.45 - elev.amt[i] * 0.88;
     elev.doors[i].right.position.z = 0.45 + elev.amt[i] * 0.88;
   }
+}
+
+/* ---------------- LIFT JUMPSCARES ----------------
+   Sometimes, mid-ride, the cabin lights die and a hostel-themed thing lunges at the camera.
+   Audio: put jumpscare_1.mp3 ... jumpscare_10.mp3 into the assets folder; one is picked at random.
+   No file found -> a synthesized scream is used instead. */
+const LS = { active: false, t: 0, obj: null, built: null, fired: false, shake: 0 };
+const LIFT_SCARE_CHANCE = { easy: 0.15, normal: 0.25, hard: 0.3, nightmare: 0.5 };
+let liftMul = 1;
+const JS_AUDIO = [];
+let jsProbed = false, jsLast = -1;
+
+function probeJumpscares() {
+  if (jsProbed) return;
+  jsProbed = true;
+  for (let i = 1; i <= 10; i++) {
+    const a = new Audio(`assets/jumpscare_${i}.mp3`);
+    a.preload = 'auto';
+    a.addEventListener('canplaythrough', () => { if (!JS_AUDIO.includes(a)) JS_AUDIO.push(a); }, { once: true });
+    a.addEventListener('error', () => { /* file not added by the user: ignore */ }, { once: true });
+    try { a.load(); } catch (e) { /* ignore */ }
+  }
+}
+function playJumpscareAudio() {
+  const vol = Math.min(1, (SETTINGS.sfx ?? 1) * 1);
+  if (JS_AUDIO.length && vol > 0) {
+    let i = Math.floor(Math.random() * JS_AUDIO.length);
+    if (JS_AUDIO.length > 1 && i === jsLast) i = (i + 1) % JS_AUDIO.length;
+    jsLast = i;
+    const a = JS_AUDIO[i];
+    try { a.currentTime = 0; a.volume = vol; const p = a.play(); if (p && p.catch) p.catch(() => sfx.scream()); } catch (e) { sfx.scream(); }
+  } else sfx.scream();
+}
+
+function buildScareObjects() {
+  const eye = glowMat(0xff2200, 3), sheet = std({ color: 0xe6e2d4, emissive: 0x555048, roughness: 1 });
+  const out = [];
+  // 1. giant cockroach
+  { const g = new THREE.Group(), shell = std({ color: 0x4a2410, emissive: 0x2a1006, roughness: 0.3, metalness: 0.2 });
+    const body = ballMesh(0.42, shell, 0, 0, 0, g, 18); body.scale.set(0.9, 0.45, 1.6);
+    ballMesh(0.2, shell, 0, 0.02, -0.66, g, 14);
+    for (const s of [-1, 1]) { ballMesh(0.05, eye, s * 0.09, 0.07, -0.82, g, 8);
+      const an = boxMesh(0.015, 0.015, 0.9, MATS.black, s * 0.12, 0.15, -1.15, g); an.rotation.y = s * 0.35; an.rotation.x = -0.25;
+      for (let i = 0; i < 3; i++) { const l = boxMesh(0.03, 0.03, 0.6, shell, s * 0.5, -0.12, -0.35 + i * 0.35, g); l.rotation.y = s * (0.9 - i * 0.7); l.rotation.z = s * -0.5; } }
+    boxMesh(0.02, 0.01, 1.2, std({ color: 0x1a0a04 }), 0, 0.19, 0, g);
+    out.push({ g, name: 'cockroach', y: -0.5, d: 1.3 }); }
+  // 2. bedsheet ghost
+  { const g = new THREE.Group();
+    cylMesh(0.18, 0.55, 1.5, sheet, 0, -0.1, 0, g, 18);
+    ballMesh(0.2, sheet, 0, 0.78, 0, g, 16);
+    for (const s of [-1, 1]) { ballMesh(0.045, MATS.black, s * 0.075, 0.82, -0.17, g, 8); const a = boxMesh(0.12, 0.09, 0.7, sheet, s * 0.3, 0.45, -0.3, g); a.rotation.y = s * -0.3; a.rotation.x = 0.25; }
+    const m = ballMesh(0.07, MATS.black, 0, 0.7, -0.18, g, 10); m.scale.set(1, 1.6, 0.4);
+    out.push({ g, name: 'sheet', y: -0.55, d: 1.5 }); }
+  // 3. towel creature hanging off a hanger
+  { const g = new THREE.Group(), towel = std({ color: 0x4a86a8, emissive: 0x16303f, roughness: 1 });
+    boxMesh(0.8, 1.5, 0.06, towel, 0, 0, 0, g);
+    for (let i = 0; i < 5; i++) boxMesh(0.8, 0.05, 0.065, std({ color: 0xe8e8e8 }), 0, -0.55 + i * 0.28, 0, g);
+    for (const s of [-1, 1]) { ballMesh(0.09, eye, s * 0.17, 0.4, -0.05, g, 10); const a = boxMesh(0.1, 1.1, 0.06, towel, s * 0.55, 0.0, -0.2, g); a.rotation.z = s * 0.35; a.rotation.x = -0.5; }
+    const m = boxMesh(0.4, 0.12, 0.02, MATS.black, 0, 0.1, -0.04, g);
+    boxMesh(0.04, 0.5, 0.04, MATS.iron, 0, 0.95, 0, g);
+    out.push({ g, name: 'towel', y: -0.05, d: 1.5 }); }
+  // 4. possessed steel bucket + mug
+  { const g = new THREE.Group(), steel = std({ color: 0x9aa0a8, metalness: 0.7, roughness: 0.35, emissive: 0x24272c });
+    cylMesh(0.42, 0.3, 0.6, steel, 0, 0, 0, g, 20);
+    cylMesh(0.43, 0.43, 0.05, steel, 0, 0.3, 0, g, 20);
+    for (const s of [-1, 1]) { ballMesh(0.08, eye, s * 0.14, 0.08, -0.33, g, 8); const w = boxMesh(0.04, 0.5, 0.04, MATS.iron, s * 0.4, 0.55, 0, g); w.rotation.z = s * -0.35; }
+    for (let i = -3; i <= 3; i++) boxMesh(0.045, 0.07, 0.02, std({ color: 0xffffee, emissive: 0x888877 }), i * 0.06, -0.12 + Math.abs(i) * 0.012, -0.33, g);
+    const mug = cylMesh(0.09, 0.08, 0.14, std({ color: 0x1d6fd1, emissive: 0x0a2a55 }), 0.62, -0.2, -0.2, g, 12);
+    out.push({ g, name: 'bucket', y: -0.6, d: 1.4 }); }
+  out.forEach((o) => { o.g.visible = false; scene.add(o.g); });
+  return out;
+}
+
+function startLiftScare() {
+  if (!LS.built) LS.built = buildScareObjects();
+  const o = pick(LS.built);
+  LS.built.forEach((b) => (b.g.visible = false));
+  LS.obj = o; o.g.visible = false;
+  Object.assign(LS, { active: true, t: 0, fired: false });
+  liftMul = 0.03;
+  sfx.snap();
+}
+function endLiftScare() {
+  LS.active = false;
+  if (LS.obj) LS.obj.g.visible = false;
+  liftMul = 1; scareLight.intensity = 0;
+}
+function updateLiftScare(dt) {
+  if (!LS.active) return;
+  LS.t += dt;
+  const t = LS.t, o = LS.obj;
+  if (t < 0.6) liftMul = Math.random() < 0.3 ? 0.25 : 0.03;      // dying lights
+  else liftMul = Math.random() < 0.5 ? 0.04 : 0.5;               // strobing
+  if (t >= 0.6 && !LS.fired) {
+    LS.fired = true; o.g.visible = true;
+    playJumpscareAudio(); buzz([200, 60, 120]);
+    const f = $('nmFlash'); f.classList.add('on'); setTimeout(() => f.classList.remove('on'), 160);
+  }
+  if (LS.fired) {
+    const k = Math.min(1, (t - 0.6) / 0.3), d = 3.2 + (o.d - 3.2) * (1 - Math.pow(1 - k, 3));
+    const dir = new THREE.Vector3(); camera.getWorldDirection(dir); dir.y = 0; dir.normalize();
+    const sh = (Math.random() - 0.5) * 0.05 * (1 - k * 0.3);
+    o.g.position.copy(camera.position).addScaledVector(dir, d);
+    o.g.position.y += o.y + sh; o.g.position.x += sh;
+    o.g.lookAt(camera.position.x, o.g.position.y, camera.position.z); o.g.rotateY(Math.PI);   // models face -z
+    o.g.scale.setScalar(1 + Math.sin(t * 40) * 0.04);
+    scareLight.intensity = 1.2;
+  }
+  if (t > 1.9) endLiftScare();
 }
 
 /* ---------------- ENTRANCE HALL ---------------- */
@@ -1702,8 +2100,15 @@ function createItem(id) {
   hit.visible = false;
   const item = { id, def, group, state: 'used', floor: 0, lureAt: 0 };
   items[id] = item;
-  addInteract(hit, () => (item.state === 'world' ? `Press <b>E</b> to ${S.held ? 'swap for' : 'pick up'} the <b>${def.name}</b>` : null), () => pickUp(item), { pri: 2 });
+  addInteract(hit, () => (item.state === 'world' ? `Press <b>E</b> to ${S.held ? 'swap for' : 'pick up'} the <b>${def.name}</b>${wifiNote(item)}` : null), () => pickUp(item), { pri: 2 });
   return item;
+}
+
+/* Wi-Fi progress text shown on the router once it has been put down */
+function wifiNote(item) {
+  if (item.id !== 'router' || !item.moved) return '';
+  if (S.flags.wifi) return ' — 📶 connected';
+  return ` — 📶 connecting ${Math.min(99, Math.floor(S.wifiT / DIFFICULTY[difficulty].wifi * 100))}%`;
 }
 
 function floorForPos(v) {
@@ -1752,7 +2157,7 @@ function ensureSolvablePlacement() {
   const locked = (r) => !r || !r.door || r.door.lock || r.door.planks;
   const usable = () => rooms.filter((r) => !locked(r) && r.spots.length);
   const taken = Object.values(items).filter((i) => i.state === 'world').map((i) => i.group.position);
-  for (const id of ['hammer', 'fuse', 'phone', 'charger', 'idcard', 'bluekey']) {
+  for (const id of ['hammer', 'fuse', 'phone', 'charger', 'idcard', 'bluekey', 'router']) {
     const it = items[id];
     if (!it || it.state !== 'world' || !locked(roomOf(it.roomId))) continue;
     const pool = usable().sort(() => Math.random() - 0.5);
@@ -1781,6 +2186,7 @@ function pickUp(item) {
   item.group.removeFromParent();
   if (S.held) placeItem(items[S.held], spotPos.clone().setY(spotPos.y - restOf(item.id) + restOf(S.held)));
   item.state = 'held';
+  item.moved = true;
   setHeld(item.id);
   sfx.pickup();
   toast(`Picked up: ${item.def.name}`);
@@ -1813,6 +2219,7 @@ function dropHeld(silent) {
     lureGhosts(where, item);
     toast(item.id === 'biryani' ? '🍛 The smell of biryani fills the hostel...' : '📶 "FREE WI-FI" is now broadcasting...');
   } else makeNoise(where, 11);
+  if (item.id === 'router' && !S.flags.wifi) toast('📶 Router is ON — connecting your phone to the Wi-Fi. Leave it down until it connects!', 4.5);
 }
 
 /* ---------------- DOORS ---------------- */
@@ -1927,13 +2334,15 @@ function buildStation() {
   const hb = hitBox(0.75, 0.5, 0.6, -4.55, y + 1.05, HZ - 0.45, 2);
   addInteract(hb, () => {
     const F = S.flags;
+    if (F.charged && !F.wifi) return `📵 Phone is charged but has <b>NO SIGNAL</b> — put the <b>WI-FI ROUTER</b> down somewhere${items.router && items.router.moved ? ` (connecting ${Math.min(99, Math.floor(S.wifiT / DIFFICULTY[difficulty].wifi * 100))}%)` : ''}`;
     if (F.charged) return 'Press <b>E</b> to check your phone';
     if (F.phoneOn) return `Charging... ${Math.floor(station.t / 25 * 100)}%`;
     if (F.charger) return S.held === 'phone' ? 'Press <b>E</b> to put the phone on charge' : 'Charger is plugged in — bring your <b>PHONE</b>';
     return S.held === 'charger' ? 'Press <b>E</b> to plug in the charger' : 'Charging point — needs <b>CHARGER</b> first, then <b>PHONE</b>';
   }, () => {
     const F = S.flags;
-    if (F.charged) {
+    if (F.charged && !F.wifi) { sfx.locked(); toast('📵 No signal. The OTP message needs Wi-Fi — find the router!'); }
+    else if (F.charged) {
       F.codeRead = true; sfx.beep(1200); refreshObjective();
       openNote('📱 1 new message — WARDEN', `The safe code is  ${S.code}\n\nDo NOT share it with anyone. Especially not with your dead friends.`);
     } else if (!F.charger && S.held === 'charger') {
@@ -1950,6 +2359,7 @@ const TASKS = [
   ['fuse', 'Fix the lift: put the FUSE in the fuse box (ground floor, beside the main door)'],
   ['charger', 'Plug the CHARGER in at the charging point (Your Room, floor 2)'],
   ['phoneOn', 'Put your PHONE on charge'],
+  ['wifi', 'Find the WI-FI ROUTER and put it down so your phone can connect (ghosts will come to it!)'],
   ['codeRead', 'Check the message on your phone for the safe code'],
   ['warden', "Open the Warden's Office with the ID CARD (floor 1)"],
   ['safeOpen', 'Open the safe and take the MAIN DOOR KEY'],
@@ -1973,12 +2383,25 @@ function refreshObjective() {
 
 /* ---------------- WORLD ANIMATION ---------------- */
 function updateProps(dt) {
+  for (const f of fans) if (f.speed) { f.blades.rotation.y += f.speed * dt; f.blades.rotation.z = Math.sin(S.time * 3 + f.wob) * 0.012; }
   for (const it of Object.values(items)) {
     if (it.state === 'world') it.group.children[it.group.children.length - 2].material.opacity = 0.22 + Math.sin(S.time * 3 + it.group.position.x) * 0.1;
   }
   if (S.flags.phoneOn && !S.flags.charged) {
     station.t += dt;
-    if (station.t >= 25) { S.flags.charged = true; sfx.ring(); toast('📱 Your phone buzzed! (Your Room, floor 2)', 4); }
+    if (station.t >= 25) {
+      S.flags.charged = true; sfx.ring();
+      toast(S.flags.wifi ? '📱 Your phone buzzed! (Your Room, floor 2)' : '📱 Phone is charged, but there is NO SIGNAL. Find the WI-FI ROUTER!', 4.5);
+    }
+  }
+  const rt = items.router;
+  if (!S.flags.wifi && rt && rt.state === 'world' && rt.moved) {
+    S.wifiT += dt;
+    if (S.wifiT >= DIFFICULTY[difficulty].wifi) {
+      S.flags.wifi = true; sfx.beep(1100); refreshObjective();
+      toast(S.flags.charged ? '📱 Wi-Fi connected — the OTP message arrived! (Your Room, floor 2)' : '📶 Wi-Fi connected! Now charge your phone.', 4.5);
+      if (S.flags.charged) sfx.ring();
+    }
   }
   if (safe.open && safe.amt < 1) {
     safe.amt = Math.min(1, safe.amt + dt);
@@ -2466,14 +2889,21 @@ function stairPoints(k) {
 }
 
 function spawnGhosts() {
-  ghosts = selectedGhostIndices.map((idx, n) => {
+  const list = selectedGhostIndices.slice();
+  const need = DIFFICULTY[difficulty].minGhosts || 0;
+  // nightmare: the hostel always has at least 4 ghosts, extra ones are picked at random (your selection is not changed)
+  while (list.length < need && list.length < GHOST_DEFS.length) {
+    const left = GHOST_DEFS.map((d, i) => i).filter((i) => !list.includes(i));
+    list.push(pick(left));
+  }
+  ghosts = list.map((idx, n) => {
     const model = buildCharacter(idx);
     world.add(model.root);
     const g = {
       idx, def: GHOST_DEFS[idx], model, pos: new THREE.Vector3(), target: new THREE.Vector3(), last: new THREE.Vector3(),
       heading: 0, walk: 0, phase: rand(0, 6), voiceCd: 0, spawn: n,
     };
-    resetGhost(g, 9);
+    resetGhost(g, DIFFICULTY[difficulty].wait || 9);
     return g;
   });
 }
@@ -2834,7 +3264,7 @@ function enterHide(h) {
   for (const g of ghosts) {
     if (g.state !== 'chase' || g.lose > 0.3 || !canSee(g)) continue;
     const d = Math.hypot(camera.position.x - g.pos.x, camera.position.z - g.pos.z);
-    if (difficulty === 'hard' || (difficulty === 'normal' && d < 5)) g.knows = h;
+    if (difficulty === 'hard' || difficulty === 'nightmare' || (difficulty === 'normal' && d < 5)) g.knows = h;
   }
   S.hiding = h;
   S.feet = h.floor * FH; S.floor = h.floor;
@@ -2997,7 +3427,6 @@ function nextDay() {
   $('dayInfo').textContent = `DAY ${S.day} / ${cfg.days}`;
 }
 
-let endTimer = null;
 function endGame() {
   S.over = true;
   document.body.classList.add('is-over');
@@ -3012,8 +3441,53 @@ function endGame() {
 function loseGame() {
   endGame();
   stopBGM();
-  $('bsod').classList.add('on');
-  endTimer = setTimeout(() => { $('bsod').classList.remove('on'); showScreen('over'); }, 4000);
+  showScreen('over');
+  playGameOverVideo();
+}
+
+/* ---------------- GAME OVER VIDEO (assets/gameover_hostel.mp4) ----------------
+   The video itself ends on the 'GAME OVER' card, so the TRY AGAIN / MAIN MENU buttons simply appear
+   when it finishes (or when the player taps SKIP). If the file is missing the buttons show at once. */
+let goPrepared = false;
+function prepareGameOverVideo() {
+  const v = $('overVideo');
+  if (!v || goPrepared) return;
+  goPrepared = true;
+  try { v.preload = 'auto'; v.load(); } catch (e) { /* ignore */ }     // buffer it early so it starts instantly
+}
+function resetGameOverVideo() {
+  const v = $('overVideo'), scr = $('overScreen');
+  if (v) { v.style.display = ''; try { v.pause(); v.currentTime = 0; } catch (e) { /* ignore */ } }
+  if (scr) scr.classList.remove('go-done', 'go-nosound', 'go-playing');
+  document.body.classList.remove('go-video');
+}
+function playGameOverVideo() {
+  const v = $('overVideo'), scr = $('overScreen');
+  if (!v || !scr) return;
+  resetGameOverVideo();
+  const done = () => { scr.classList.remove('go-playing', 'go-nosound'); scr.classList.add('go-done'); };
+  v.onended = done;
+  const missing = () => { v.style.display = 'none'; done(); };   // no video file: show the text card instead
+  v.onerror = missing;
+  const src = v.querySelector('source');
+  if (src) src.onerror = missing;                       // file missing -> show the buttons straight away
+  v.muted = false;
+  v.volume = clamp(SETTINGS.sfx > 0 ? Math.max(0.6, SETTINGS.sfx) : 0, 0, 1);
+  if (SETTINGS.sfx <= 0) v.muted = true;
+  scr.classList.add('go-playing');
+  document.body.classList.add('go-video');      // hides the floating APK / sign-in buttons
+  const p = v.play();
+  if (p && p.catch) p.catch(() => {
+    v.muted = true;                                  // the browser blocked sound: play silently, tap to unmute
+    v.play().then(() => scr.classList.add('go-nosound')).catch(done);
+  });
+}
+function skipGameOverVideo() {
+  const v = $('overVideo'), scr = $('overScreen');
+  if (!v || !scr || scr.classList.contains('go-done')) return;
+  // jump to the last second (the 'GAME OVER' card) and let it finish; the buttons show right away
+  try { if (v.duration && isFinite(v.duration)) v.currentTime = Math.max(0, v.duration - 1); v.play().catch(() => {}); } catch (e) { /* ignore */ }
+  scr.classList.remove('go-playing', 'go-nosound'); scr.classList.add('go-done');
 }
 function winGame() {
   if (S.over) return;
@@ -3052,31 +3526,35 @@ function buildWorld() {
 
 function startGame() {
   initAudio();
-  clearTimeout(endTimer);
+  resetGameOverVideo();
   stopGeneratorSound();
   stopVoices();
   Object.assign(S, {
     paused: false, over: false, modal: null, day: 1, crouch: false, flashOn: true, held: null, hiding: null,
-    scare: null, cutscene: 0, time: 0, flags: {}, focus: null, stepDist: 0,
+    scare: null, cutscene: 0, time: 0, flags: {}, focus: null, stepDist: 0, wifiT: 0,
     code: Array.from({ length: 4 }, () => Math.floor(rand(1, 10))).join(''),
   });
   keys = {};
   document.body.classList.remove('is-paused', 'is-over');
-  ['noteView', 'keypad', 'elevatorPanel', 'journal', 'scareLayer', 'bsod', 'dayScreen'].forEach((id) => $(id).classList.remove('on'));
+  ['noteView', 'keypad', 'elevatorPanel', 'journal', 'scareLayer', 'dayScreen'].forEach((id) => $(id).classList.remove('on'));
   $('pauseScreen').classList.remove('active');
   $('hideOverlay').className = '';
   scareLight.intensity = 0;
 
+  endLiftScare();
+  probeJumpscares();
+  prepareGameOverVideo();
   buildWorld();
   respawnPlayer();
   spawnGhosts();
   setHeld(null);
   refreshObjective();
+  resetNightmare();
   const cfg = DIFFICULTY[difficulty];
   $('dayInfo').textContent = `DAY 1 / ${cfg.days}`;
   S.playing = true;
   showScreen('game');
-  showDay('DAY 1', 'It is 3 AM. Get out of the hostel. Read the note on your door.');
+  showDay(isNightmare() ? '💀 NIGHTMARE' : 'DAY 1', isNightmare() ? 'ONE night. Objects keep moving. The lights will die. Do NOT get caught.' : 'It is 3 AM. Get out of the hostel. Read the note on your door.');
   clock.getDelta();
   lockPointer();
   startBGM();
@@ -3092,7 +3570,7 @@ function quitToMenu() {
   S.playing = false; S.paused = false; S.over = false;
   document.body.classList.remove('is-paused', 'is-over');
   stopBGM();
-  clearTimeout(endTimer);
+  resetGameOverVideo();
   unlockPointer();
   stopVoices();
   stopGeneratorSound();
@@ -3126,7 +3604,7 @@ function updateLights(dt) {
     const l = pl.userData.lamp;
     if (!l) continue;
     pl.position.y = l.y;
-    pl.intensity = l.flicker && Math.sin(S.time * 17 + l.x) * Math.sin(S.time * 5.3 + l.z) > 0.55 ? l.power * 0.15 : l.power;
+    pl.intensity = (l.flicker && Math.sin(S.time * 17 + l.x) * Math.sin(S.time * 5.3 + l.z) > 0.55 ? l.power * 0.15 : l.power) * lightMul * liftMul;
   }
 }
 
@@ -3198,6 +3676,85 @@ function updateTension(dt) {
   if (creakClock <= 0) { creakClock = rand(9, 20); tone(rand(150, 320), rand(0.3, 0.9), 'sawtooth', 0.025, 0, rand(80, 140)); }
 }
 
+/* ---------------- NIGHTMARE MODE ----------------
+   • objects that you have not touched yet jump to new hiding places every 30 s (5 s warning)
+   • random power cuts, at least 4 ghosts, faster / sharper ghosts, they always find your hiding place, slow Wi-Fi */
+const NM = { shuffleT: 30, warned: false, blackoutT: 55, blackout: 0, flick: 0, count: 0 };
+let lightMul = 1;
+
+function resetNightmare() {
+  Object.assign(NM, { shuffleT: 30, warned: false, blackoutT: rand(45, 70), blackout: 0, flick: 0, count: 0 });
+  lightMul = 1;
+  $('nmHud').classList.toggle('on', isNightmare());
+  document.body.classList.toggle('nightmare', isNightmare());
+}
+
+function reshuffleItems() {
+  const p = camera.position;
+  const taken = Object.values(items).filter((i) => i.state === 'world').map((i) => i.group.position.clone());
+  const awayFromPlayer = (s) => !(Math.abs(s.y - (S.feet + 1)) < 2.6 && Math.hypot(s.x - p.x, s.z - p.z) < 5);
+  let moved = 0;
+  const relocate = (id, cands) => {
+    const it = items[id];
+    const here = it.group.position;
+    const free = cands.filter((c) => c.s.distanceTo(here) > 0.6 && !taken.some((t) => t.distanceTo(c.s) < 0.45) && awayFromPlayer(c.s));
+    if (!free.length) return;
+    const c = pick(free);
+    const i = taken.findIndex((t) => t.distanceTo(here) < 0.05);
+    if (i >= 0) taken.splice(i, 1);
+    placeItem(it, c.s.clone().setY(c.s.y + restOf(id)));
+    it.roomId = c.room;
+    taken.push(it.group.position.clone());
+    moved++;
+  };
+  for (const [id, list] of Object.entries(ITEM_SPAWNS)) {
+    const it = items[id];
+    if (!it || it.state !== 'world' || it.moved || id === 'biryani') continue;
+    const cands = [];
+    for (const rid of list) { const r = rooms.find((q) => q.id === rid); if (r) r.spots.forEach((s) => cands.push({ s, room: rid })); }
+    relocate(id, cands);
+  }
+  const gk = items.gatekey;
+  if (gk && gk.state === 'world' && !gk.moved) relocate('gatekey', yardSpots.map((y) => ({ s: y.p, room: null })));
+  ensureSolvablePlacement();
+  return moved;
+}
+
+function updateNightmare(dt) {
+  if (!isNightmare() || S.over) return;
+  // --- object shuffle ---
+  NM.shuffleT -= dt;
+  if (NM.shuffleT <= 5 && !NM.warned) {
+    NM.warned = true;
+    toast('👁 The hostel is shifting... things are about to MOVE', 3.5);
+    sfx.growl(0.12); buzz([60, 40, 60]);
+  }
+  if (NM.shuffleT <= 0) {
+    NM.shuffleT = 30; NM.warned = false; NM.count++;
+    const n = reshuffleItems();
+    sfx.snap(); sfx.drop(); buzz(120);
+    $('nmFlash').classList.add('on'); setTimeout(() => $('nmFlash').classList.remove('on'), 260);
+    toast(n ? `🔀 ${n} object${n > 1 ? 's' : ''} moved somewhere else!` : '🔀 The hostel shifted...', 2.6);
+  }
+  const t = Math.max(0, Math.ceil(NM.shuffleT));
+  const hud = $('nmHud');
+  hud.textContent = `🔀 OBJECTS MOVE IN ${t}s`;
+  hud.classList.toggle('warn', NM.shuffleT <= 5);
+  // --- power cuts ---
+  if (NM.blackout > 0) {
+    NM.blackout -= dt; NM.flick -= dt;
+    if (NM.flick <= 0) { NM.flick = rand(0.05, 0.5); lightMul = Math.random() < 0.18 ? 0.55 : 0.04; }
+    if (NM.blackout <= 0) { lightMul = 1; toast('💡 Power is back...', 2); sfx.beep(500); }
+  } else {
+    NM.blackoutT -= dt;
+    if (NM.blackoutT <= 1.2) lightMul = Math.random() < 0.5 ? 0.1 : 1;   // flicker just before
+    if (NM.blackoutT <= 0) {
+      NM.blackout = rand(5, 8); NM.blackoutT = rand(45, 80); NM.flick = 0;
+      toast('💡 POWER CUT! Use your torch!', 2.6); sfx.growl(0.1); sfx.snap(); buzz([80, 60, 80]);
+    }
+  }
+}
+
 function update(dt) {
   S.time += dt;
   updateTimers(dt);
@@ -3207,10 +3764,12 @@ function update(dt) {
   }
   updateDoors(dt);
   updateElevator(dt);
+  updateLiftScare(dt);
   updateProps(dt);
+  if (S.cutscene <= 0) updateNightmare(dt);
   if (S.scare) updateScare(dt);
   else if (S.cutscene <= 0) {
-    updatePlayer(dt);
+    if (!LS.active) updatePlayer(dt);
     for (const g of ghosts) { if (S.scare || S.over) break; updateGhost(g, dt); }
   }
   if (S.over) return;
@@ -3413,6 +3972,49 @@ function initSettings() {
   paint();
 }
 
+/* ---- NIGHTMARE selected: the menu background cracks open (SVG cracks drawn at random each time) ---- */
+function setNightmareBackdrop(on, animate) {
+  const scr = $('ghostSelect'), svg = $('nmCracks');
+  if (!scr || !svg) return;
+  scr.classList.toggle('nm-select', on);
+  if (!on) { svg.innerHTML = ''; return; }
+  if (!animate && svg.childNodes.length) return;
+  const W = Math.max(320, window.innerWidth), H = Math.max(240, window.innerHeight), NS = 'http://www.w3.org/2000/svg';
+  svg.setAttribute('viewBox', `0 0 ${W} ${H}`);
+  svg.innerHTML = '';
+  const R = (a, b) => a + Math.random() * (b - a);
+  const paths = [];
+  function crack(x, y, ang, len, depth, delay) {
+    let d = `M${x.toFixed(1)} ${y.toFixed(1)}`, cx = x, cy = y, a = ang;
+    const segs = Math.floor(len / 26) + 2;
+    for (let i = 0; i < segs; i++) {
+      a += R(-0.38, 0.38);
+      const step = R(18, 46);
+      cx += Math.cos(a) * step; cy += Math.sin(a) * step;
+      d += ` L${cx.toFixed(1)} ${cy.toFixed(1)}`;
+      if (depth < 2 && Math.random() < 0.2) crack(cx, cy, a + (Math.random() < 0.5 ? -1 : 1) * R(0.5, 1.0), len * R(0.25, 0.45), depth + 1, delay + i * 0.045);
+    }
+    paths.push({ d, w: Math.max(0.8, 3.4 - depth * 1.1), delay });
+  }
+  const ox = W * R(0.3, 0.7), oy = H * R(0.22, 0.55), n = 6 + Math.floor(Math.random() * 3);
+  for (let i = 0; i < n; i++) crack(ox, oy, (i / n) * 6.283 + R(-0.3, 0.3), Math.max(W, H) * R(0.22, 0.5), 0, 0);
+  const gGlow = document.createElementNS(NS, 'g'), gCore = document.createElementNS(NS, 'g');
+  gGlow.setAttribute('class', 'nm-glowg'); svg.appendChild(gGlow); svg.appendChild(gCore);
+  for (const [i, p] of paths.entries()) {
+    for (const [cls, w] of [['glow', p.w + 4], ['core', p.w + 0.8]]) {
+      const el = document.createElementNS(NS, 'path');
+      el.setAttribute('d', p.d); el.setAttribute('class', 'nm-crack ' + cls); el.setAttribute('stroke-width', w.toFixed(1));
+      (cls === 'glow' ? gGlow : gCore).appendChild(el);
+      const L = el.getTotalLength ? el.getTotalLength() : 600;
+      el.style.strokeDasharray = L; el.style.strokeDashoffset = animate ? L : 0;
+      if (animate) { el.style.animation = `nmCrackGrow ${0.35 + L / 1400}s ${p.delay.toFixed(2)}s cubic-bezier(.1,.7,.3,1) forwards`; }
+    }
+  }
+  const hit = document.createElementNS(NS, 'circle');                      // impact point
+  hit.setAttribute('cx', ox); hit.setAttribute('cy', oy); hit.setAttribute('r', 7); hit.setAttribute('class', 'nm-hit');
+  svg.appendChild(hit);
+}
+
 function initMenus() {
   const toSelect = () => { S.playing = false; buildGhostSelection(); showScreen('select'); };
   $('playBtn').onclick = () => { initAudio(); toSelect(); };
@@ -3427,11 +4029,16 @@ function initMenus() {
   $('overAgain').onclick = () => startGame();
   $('winMenu').onclick = quitToMenu;
   $('overMenu').onclick = quitToMenu;
+  $('overSkip').onclick = (e) => { e.stopPropagation(); skipGameOverVideo(); };
+  $('overVideo').onclick = () => { const v = $('overVideo'); if (v.muted && $('overScreen').classList.contains('go-nosound')) { v.muted = false; $('overScreen').classList.remove('go-nosound'); } };
   initSettings();
   document.querySelectorAll('.diff-btn').forEach((b) => {
     b.onclick = () => {
+      const was = difficulty;
       difficulty = b.dataset.diff;
       document.querySelectorAll('.diff-btn').forEach((o) => o.classList.toggle('active', o === b));
+      if (difficulty === 'nightmare' && was !== 'nightmare') { initAudio(); sfx.crack(); buzz([80, 40, 140]); }
+      setNightmareBackdrop(difficulty === 'nightmare', was !== 'nightmare');
     };
   });
   document.querySelectorAll('#elevatorPanel [data-floor]').forEach((b) => (b.onclick = () => chooseFloor(Number(b.dataset.floor))));
@@ -3460,6 +4067,7 @@ window.__gameAPI = {
   get camera() { return camera; },
   get controls() { return controls; },
   get S() { return S; },
+  get difficulty() { return difficulty; },
   get keys() { return keys; },
   settings: SETTINGS,
   IS_TOUCH,

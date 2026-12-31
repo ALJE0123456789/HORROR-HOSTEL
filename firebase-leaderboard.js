@@ -12,6 +12,7 @@
     storageBucket: "horror-hostel-e2e65.firebasestorage.app",
     messagingSenderId: "805857376131",
     appId: "1:805857376131:web:d67afe452cfe9b0eae28b6",
+    measurementId: "G-J110BFJEWL"
   };
 
   let auth, db, currentUser = null;
@@ -131,14 +132,22 @@
     if (old) old.remove();
   }
 
+  /* nightmare runs go to their own collection so the winners stand out */
+  function runIsNightmare() {
+    try { return !!(window.__gameAPI && window.__gameAPI.difficulty === 'nightmare'); } catch (e) { return false; }
+  }
+  let runWasNightmare = false;
+  const colFor = (nm) => (nm ? 'horror_leaderboard_nightmare' : 'horror_leaderboard');
+
   function onPlayerWon(timeMs) {
     removeWinTimeBox();
+    runWasNightmare = runIsNightmare();
     const winContent = document.querySelector('#winScreen .menu-content') || document.getElementById('winScreen');
     if (!winContent) return;
 
     const box = document.createElement('div');
     box.id = 'winTimeBox';
-    box.innerHTML = `⏱️ Escape Time: <span style="color:#fff;">${formatTime(timeMs)}</span>`;
+    box.innerHTML = (runWasNightmare ? '<div class="nm-badge">💀 NIGHTMARE SURVIVOR</div><br/>' : '') + `⏱️ Escape Time: <span style="color:#fff;">${formatTime(timeMs)}</span>`;
 
     if (currentUser) {
       winContent.appendChild(box);
@@ -170,13 +179,14 @@
   async function submitScore(timeMs, boxEl) {
     if (!currentUser) return;
     try {
-      const docRef = db.collection('horror_leaderboard').doc(currentUser.uid);
+      const docRef = db.collection(colFor(runWasNightmare)).doc(currentUser.uid);
       const docSnap = await docRef.get();
       const payload = {
         uid: currentUser.uid,
         name: currentUser.displayName || 'Player',
         photo: currentUser.photoURL || '',
         timeMs: timeMs,
+        mode: runWasNightmare ? 'nightmare' : 'classic',
         timeFormatted: formatTime(timeMs),
         updatedAt: firebase.firestore.FieldValue.serverTimestamp()
       };
@@ -313,12 +323,18 @@
   const lbList = document.getElementById('leaderboardList');
   const lbClose = document.getElementById('closeLeaderboard');
 
+  let lbBoard = 'normal';
   function openLeaderboard() {
     if (!lbModal || !lbList) return;
     lbModal.classList.add('active');
     lbList.innerHTML = 'Loading...';
+    const nm = lbBoard === 'nightmare';
+    document.querySelectorAll('.lb-tab').forEach((t) => t.classList.toggle('active', t.dataset.board === lbBoard));
+    const ttl = document.getElementById('lbTitle'), sub = document.getElementById('lbSub');
+    if (ttl) ttl.textContent = nm ? '💀 NIGHTMARE SURVIVORS' : '🏆 FASTEST ESCAPES';
+    if (sub) sub.textContent = nm ? 'Top 10 who escaped the Nightmare (1 night, objects keep moving)' : 'Top 10 players who escaped in minimum time';
 
-    db.collection('horror_leaderboard')
+    db.collection(colFor(nm))
       .orderBy('timeMs', 'asc')
       .limit(10)
       .get()
@@ -333,10 +349,10 @@
           const d = doc.data();
           const isMe = currentUser && d.uid === currentUser.uid;
           const row = document.createElement('div');
-          row.className = 'lb-row' + (isMe ? ' me' : '');
+          row.className = 'lb-row' + (isMe ? ' me' : '') + (nm ? ' nm' : '');
           row.innerHTML = `
             <div class="lb-left">
-              <span class="lb-rank">#${rank}</span>
+              <span class="lb-rank">${nm ? '💀' : ''}#${rank}</span>
               ${d.photo ? `<img class="lb-avatar" src="${d.photo}" alt="">` : ''}
               <span>${(d.name || 'Player').toUpperCase()}</span>
             </div>
@@ -352,7 +368,8 @@
       });
   }
 
-  if (lbBtn) lbBtn.addEventListener('click', openLeaderboard);
+  if (lbBtn) lbBtn.addEventListener('click', () => { lbBoard = 'normal'; openLeaderboard(); });
+  document.querySelectorAll('.lb-tab').forEach((t) => t.addEventListener('click', () => { lbBoard = t.dataset.board; openLeaderboard(); }));
   if (lbClose) lbClose.addEventListener('click', () => lbModal.classList.remove('active'));
   if (lbModal) {
     lbModal.addEventListener('click', (e) => {
