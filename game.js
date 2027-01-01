@@ -1,3 +1,8 @@
+/*
+ * Horror Hostel - 3D Jumpscare Game
+ * Copyright (c) 2027 Aadhil Junise / ALJE Studios. All rights reserved.
+ */
+
 import * as THREE from 'three';
 import { PointerLockControls } from 'three/addons/controls/PointerLockControls.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
@@ -4304,21 +4309,7 @@ function buildGhostSelection() {
     pen.type = 'button'; pen.className = 'name-pen'; pen.setAttribute('aria-label', 'Edit name'); pen.textContent = '✏️';
     pen.onclick = (e) => {
       e.stopPropagation();
-      const input = document.createElement('input');
-      input.type = 'text'; input.maxLength = 14; input.value = def.name; input.className = 'name-input'; input.setAttribute('aria-label', 'Ghost name');
-      input.autocapitalize = 'characters'; input.spellcheck = false;
-      let finished = false;
-      const finish = (save) => {
-        if (finished) return; finished = true;
-        if (save) setGhostName(i, input.value);
-        nameText.textContent = def.name; name.replaceChild(nameText, input); pen.style.display = '';
-        img.alt = def.name;
-      };
-      input.onkeydown = (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); else if (ev.key === 'Escape') finish(false); };
-      input.onblur = () => finish(true);
-      input.onclick = (ev) => ev.stopPropagation();
-      name.replaceChild(input, nameText); pen.style.display = 'none';
-      input.focus(); input.select();
+      openRenameModal(i);
     };
     name.append(nameText, pen);
     const actions = document.createElement('div');
@@ -4375,6 +4366,17 @@ function initSettings() {
     saveSettings(); paint(); applyGraphics();
   };
   paint();
+
+  // one settings window for both menus: it borrows the pause menu's controls while open
+  const modal = $('settingsModal'), panel = document.querySelector('#pauseScreen .settings');
+  if (!modal || !panel) return;
+  const home = panel.parentNode;
+  const open = () => { initAudio(); $('settingsSlot').appendChild(panel); modal.classList.add('on'); };
+  const close = () => { home.appendChild(panel); modal.classList.remove('on'); };
+  ['settingsBtn', 'pauseSettingsBtn'].forEach((id) => { const b = $(id); if (b) b.onclick = open; });
+  const back = $('closeSettingsBtn'); if (back) back.onclick = close;
+  modal.onclick = (e) => { if (e.target === modal) close(); };
+  addEventListener('keydown', (e) => { if (e.code === 'Escape' && modal.classList.contains('on')) close(); });
 }
 
 /* ---- NIGHTMARE selected: the menu background cracks open (SVG cracks drawn at random each time) ---- */
@@ -4562,34 +4564,142 @@ function initScoreCard() {
   ['winCard', 'overCard'].forEach((id) => { const b = $(id); if (b) b.onclick = open; });
   $('cardName').oninput = () => { try { localStorage.setItem('hostel_player_name', $('cardName').value.trim()); } catch (e) { /* ignore */ } clearTimeout(t); t = setTimeout(redraw, 250); };
   $('cardClose').onclick = () => modal.classList.remove('on');
-  const blob = () => new Promise((res) => canvas ? canvas.toBlob(res, 'image/png') : res(null));
-  /* inside the Android app a normal download / web share does nothing: use the Capacitor plugins if installed */
-  const inApp = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
-  const nativeShare = async () => {
-    const P = (window.Capacitor && window.Capacitor.Plugins) || {};
-    if (!canvas || !P.Filesystem || !P.Share) return false;
-    try {
-      const r = await P.Filesystem.writeFile({ path: 'haunted-hostel-card.png', data: canvas.toDataURL('image/png').split(',')[1], directory: 'CACHE' });
-      await P.Share.share({ title: 'Haunted Hostel', text: 'Can you survive the Haunted Hostel? 👻', files: [r.uri] });
-    } catch (e) { if (!/cancel/i.test((e && e.message) || '')) return false; }
-    return true;
-  };
-  const appHint = () => { $('cardHint').textContent = 'Sharing needs the Share plugin in the app. For now, take a screenshot of the card.'; };
+
+  // SAVE IMAGE
   $('cardSave').onclick = async () => {
-    if (inApp()) { if (!(await nativeShare())) appHint(); return; }
-    const b = await blob(); if (!b) return;
-    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'haunted-hostel-card.png'; document.body.appendChild(a); a.click(); a.remove();
-    $('cardHint').textContent = 'Saved! If nothing downloaded, press and hold the image and choose Save.';
-  };
-  $('cardShare').onclick = async () => {
-    if (inApp()) { if (!(await nativeShare())) appHint(); return; }
-    const b = await blob(); if (!b) return;
-    const file = new File([b], 'haunted-hostel-card.png', { type: 'image/png' });
     try {
-      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Haunted Hostel', text: 'Can you survive the Haunted Hostel? 👻' });
-      else $('cardSave').click();
-    } catch (e) { if (e && e.name !== 'AbortError') $('cardHint').textContent = 'Sharing is not available here. Use SAVE IMAGE, or press and hold the picture.'; }
+      if (!canvas) return;
+      const dataUrl = canvas.toDataURL('image/png');
+      const base64Data = dataUrl.split(',')[1];
+      const P = (window.Capacitor && window.Capacitor.Plugins) || {};
+
+      // 1) Native ScoreCardPlugin inside Android APK
+      if (P.ScoreCardPlugin && typeof P.ScoreCardPlugin.saveImageToGallery === 'function') {
+        $('cardHint').textContent = 'Saving image to gallery...';
+        await P.ScoreCardPlugin.saveImageToGallery({ base64Data, filename: `scorecard-${Date.now()}.png` });
+        $('cardHint').textContent = '✅ Saved to Gallery! (Pictures/HostelHorrors)';
+        return;
+      }
+
+      // 2) Browser download link fallback
+      const a = document.createElement('a');
+      a.href = dataUrl;
+      a.download = 'haunted-hostel-scorecard.png';
+      a.target = '_blank';
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      $('cardHint').textContent = '✅ Image saved! (Or press & hold image above to save to gallery)';
+    } catch (e) {
+      console.warn('Save failed:', e);
+      const msg = (e && e.message) ? e.message : String(e);
+      $('cardHint').textContent = 'Save failed: ' + msg + '. Press & hold picture above to save.';
+    }
   };
+
+  // SHARE SCORE CARD
+  $('cardShare').onclick = async () => {
+    try {
+      if (!canvas) return;
+      const dataUrl = canvas.toDataURL('image/png');
+      const base64Data = dataUrl.split(',')[1];
+      const P = (window.Capacitor && window.Capacitor.Plugins) || {};
+
+      // 1) Native ScoreCardPlugin inside Android APK
+      if (P.ScoreCardPlugin && typeof P.ScoreCardPlugin.shareImage === 'function') {
+        await P.ScoreCardPlugin.shareImage({
+          base64Data,
+          title: 'Haunted Hostel',
+          text: 'Can you survive 3 AM in Haunted Hostel? 👻'
+        });
+        return;
+      }
+
+      // 2) Web Share API with File
+      if (canvas.toBlob && navigator.canShare) {
+        const b = await new Promise((res) => canvas.toBlob(res, 'image/png'));
+        if (b) {
+          const file = new File([b], 'haunted-hostel-scorecard.png', { type: 'image/png' });
+          if (navigator.canShare({ files: [file] })) {
+            await navigator.share({
+              title: 'Haunted Hostel',
+              text: 'Can you survive 3 AM in Haunted Hostel? 👻',
+              files: [file]
+            });
+            return;
+          }
+        }
+      }
+
+      // 3) Web Share API text/url fallback
+      if (navigator.share) {
+        await navigator.share({
+          title: 'Haunted Hostel',
+          text: 'Can you survive 3 AM in Haunted Hostel? 👻'
+        });
+        return;
+      }
+
+      // 4) Fallback to save image
+      $('cardSave').click();
+    } catch (e) {
+      if (e && (e.name === 'AbortError' || /cancel/i.test(e.message || ''))) return; // User closed share sheet
+      console.warn('Share failed:', e);
+      $('cardHint').textContent = 'Press & hold the picture above to share or save.';
+    }
+  };
+}
+
+let editingGhostIdx = null;
+
+function openRenameModal(idx) {
+  editingGhostIdx = idx;
+  const def = GHOST_DEFS[idx];
+  const modal = $('renameModal');
+  const input = $('renameInput');
+  const title = $('renameTitle');
+  if (!modal || !input) return;
+
+  if (title) title.textContent = `RENAME ${def.defaultName || GHOST_NAMES[idx]}`;
+  input.value = def.name;
+  modal.classList.add('on');
+  setTimeout(() => {
+    input.focus();
+    input.select();
+  }, 60);
+}
+
+function closeRenameModal(save) {
+  const modal = $('renameModal');
+  const input = $('renameInput');
+  if (modal) modal.classList.remove('on');
+  if (save && editingGhostIdx !== null && input) {
+    setGhostName(editingGhostIdx, input.value);
+    buildGhostSelection();
+  }
+  editingGhostIdx = null;
+}
+
+function initRenameModal() {
+  const saveBtn = $('renameSave');
+  const cancelBtn = $('renameCancel');
+  const renameInput = $('renameInput');
+  const renameModal = $('renameModal');
+
+  if (saveBtn) saveBtn.onclick = () => closeRenameModal(true);
+  if (cancelBtn) cancelBtn.onclick = () => closeRenameModal(false);
+  if (renameInput) {
+    renameInput.onkeydown = (e) => {
+      e.stopPropagation();
+      if (e.key === 'Enter') closeRenameModal(true);
+      else if (e.key === 'Escape') closeRenameModal(false);
+    };
+  }
+  if (renameModal) {
+    renameModal.onclick = (e) => {
+      if (e.target === renameModal) closeRenameModal(false);
+    };
+  }
 }
 
 /* ---- bridge used by custom-ghosts.js (photos / voices picked on the ghost screen) ---- */
@@ -4671,6 +4781,7 @@ async function boot() {
   await loadFaces();
   initMenus();
   initScoreCard();
+  initRenameModal();
   initInput();
   showScreen('main');
   animate();
