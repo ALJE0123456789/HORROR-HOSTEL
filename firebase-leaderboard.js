@@ -12,7 +12,6 @@
     storageBucket: "horror-hostel-e2e65.firebasestorage.app",
     messagingSenderId: "805857376131",
     appId: "1:805857376131:web:d67afe452cfe9b0eae28b6",
-    measurementId: "G-J110BFJEWL"
   };
 
   let auth, db, currentUser = null;
@@ -56,8 +55,8 @@
     if (over && over.classList.contains('active')) return false;
     if (document.visibilityState !== 'visible') return false;
 
-    // Pause timer if a note/keypad/elevator/journal/bsod/scare is open (.on class)
-    const modals = ['noteView', 'keypad', 'elevatorPanel', 'journal', 'bsod', 'dayScreen'];
+    // Pause timer if a note/keypad/elevator/journal/scare is open (.on class)
+    const modals = ['noteView', 'keypad', 'elevatorPanel', 'journal', 'dayScreen'];
     for (const id of modals) {
       const el = document.getElementById(id);
       if (el && el.classList.contains('on')) return false;
@@ -76,6 +75,16 @@
     const s = totalSec % 60;
     return `${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
+
+  /* the game announces every fresh run (start / retry / restart): the timer ALWAYS restarts from 0 */
+  function resetRunTimer() {
+    runElapsed = 0; lastTick = null; runActive = false;
+    submittedThisRun = false; lastWinTimeMs = null;
+    removeWinTimeBox();
+    if (timerEl) timerEl.textContent = '⏱️ 00:00';
+  }
+  window.addEventListener('hostel:newrun', resetRunTimer);
+  window.__runTimeMs = () => runElapsed;        // the score card shows the same time as the on-screen timer
 
   setInterval(() => {
     const now = performance.now();
@@ -96,6 +105,9 @@
     } else if (running && runActive) {
       if (lastTick != null) runElapsed += now - lastTick;
       lastTick = now;
+    } else if (!running && runActive && !isInActiveGameplay()) {
+      runActive = false;                       // left the game (e.g. quit to menu): next run starts fresh
+      lastTick = null;
     } else if (!running && runActive) {
       // If paused, don't reset; only stop ticking
       lastTick = null;

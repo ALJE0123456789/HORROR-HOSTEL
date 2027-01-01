@@ -1446,3 +1446,25 @@ body.go-video #authWidget, body.go-video .apk-download-btn { display: none !impo
 #overVideo::-webkit-media-controls-start-playback-button, #winVideo::-webkit-media-controls-start-playback-button,
 #overVideo::-webkit-media-controls-overlay-play-button, #winVideo::-webkit-media-controls-overlay-play-button,
 #overVideo::-webkit-media-controls-panel, #winVideo::-webkit-media-controls-panel { display: none !important; -webkit-appearance: none; opacity: 0; pointer-events: none; }
+
+
+/* ============ GHOST NAME EDIT PEN ============ */
+.ghost-card .name { display: flex; align-items: center; justify-content: center; gap: 4px; min-height: 22px; }
+.name-pen { background: rgba(255, 255, 255, 0.12); border: 1px solid rgba(255, 255, 255, 0.3); color: #fff; border-radius: 6px; width: 24px; height: 24px; padding: 0; font-size: 12px; line-height: 1; cursor: pointer; flex: none; touch-action: manipulation; }
+.name-pen:hover { background: rgba(255, 255, 255, 0.25); }
+.name-input { width: 100%; max-width: 120px; min-width: 0; background: rgba(0, 0, 0, 0.6); border: 1px solid #ffd166; border-radius: 6px; color: #fff; font: 700 13px sans-serif; letter-spacing: 1px; text-transform: uppercase; text-align: center; padding: 3px 4px; outline: none; }
+@media (max-height: 520px) and (max-width: 900px) { .name-pen { width: 20px; height: 20px; font-size: 10px; } .name-input { font-size: 11px; } }
+
+/* ============ ENDING SCORE CARD ============ */
+#cardModal { position: fixed; inset: 0; z-index: 10080; display: none; align-items: center; justify-content: center; background: rgba(0, 0, 0, 0.88); padding: 10px; overflow: auto; }
+#cardModal.on { display: flex; }
+.card-box { display: flex; flex-direction: column; align-items: center; gap: 10px; max-width: 100%; max-height: 100%; }
+#cardImg { max-height: 62vh; max-height: 62dvh; max-width: 92vw; width: auto; height: auto; border-radius: 12px; box-shadow: 0 0 40px rgba(255, 40, 60, 0.35); background: #0a0308; min-height: 120px; }
+#cardName { width: min(320px, 90vw); padding: 9px 12px; border-radius: 10px; border: 1px solid rgba(255, 255, 255, 0.4); background: rgba(255, 255, 255, 0.08); color: #fff; font: 700 16px sans-serif; text-align: center; text-transform: uppercase; letter-spacing: 1px; outline: none; }
+.card-btns { display: flex; gap: 10px; flex-wrap: wrap; justify-content: center; }
+.card-btns .menu-btn { margin: 0; padding: 10px 18px; font-size: 14px; }
+#cardHint { color: rgba(255, 255, 255, 0.55); font: 12px monospace; text-align: center; }
+.card-btn { border-color: #ffd166; color: #ffd166; }
+@media (max-height: 460px) { #cardModal .card-box { flex-direction: row; flex-wrap: wrap; justify-content: center; } #cardImg { max-height: 88vh; max-height: 88dvh; } .card-btns { flex-direction: column; } #cardHint { display: none; } }
+.ghost-card .name { flex-wrap: nowrap; }
+.ghost-card .name-text { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }

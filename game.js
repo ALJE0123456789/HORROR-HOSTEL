@@ -95,7 +95,7 @@ const S = {
   playing: false, paused: false, over: false, modal: null,
   day: 1, feet: 0, camY: EYE_H, floor: 0, crouch: false, flashOn: true,
   held: null, hiding: null, scare: null, cutscene: 0, time: 0,
-  flags: {}, code: '0000', focus: null, stepDist: 0, expectUnlock: false, wifiT: 0,
+  flags: {}, code: '0000', focus: null, stepDist: 0, expectUnlock: false, wifiT: 0, caught: {}, lastCatcher: -1,
 };
 
 let keys = {};
@@ -2788,7 +2788,7 @@ function makeFace(img, def, box = def.face, custom = false) {
   let skin = 'rgb(160,110,88)';
   try {
     const sum = [0, 0, 0]; let n = 0;
-    for (const [u, v] of (!custom && SKIN_AT[def.name]) || [[0.28, 0.62], [0.72, 0.62], [0.5, 0.45]]) {
+    for (const [u, v] of (!custom && SKIN_AT[def.defaultName || def.name]) || [[0.28, 0.62], [0.72, 0.62], [0.5, 0.45]]) {
       const d = x.getImageData(u * 256 - 6, v * 320 - 6, 12, 12).data;
       for (let i = 0; i < d.length; i += 4) if (d[i + 3] > 200) { sum[0] += d[i]; sum[1] += d[i + 1]; sum[2] += d[i + 2]; n++; }
     }
@@ -3428,6 +3428,8 @@ function updateGhost(g, dt) {
 /* ---------------- JUMPSCARE ---------------- */
 function onCaught(g) {
   if (S.scare || S.over) return;
+  S.caught[g.idx] = (S.caught[g.idx] || 0) + 1;      // 'most catched ghost' counter for the score card
+  S.lastCatcher = g.idx;
   buzz([180, 60, 320]);
   if (S.modal) closeModal();
   if (S.hiding) exitHide();
@@ -3762,6 +3764,7 @@ function endGame() {
   $('dayScreen').classList.remove('on');
 }
 function loseGame() {
+  captureRun('lose');
   endGame();
   stopBGM();
   showScreen('over');
@@ -3841,9 +3844,11 @@ function playWinVideo() {
 }
 function winGame() {
   if (S.over) return;
+  captureRun('win');
   endGame();
   S.flags.escape = true;
-  const m = Math.floor(S.time / 60), s = String(Math.floor(S.time % 60)).padStart(2, '0');
+  const secs = LAST_RUN.time;     // same value as the on-screen timer
+  const m = String(Math.floor(secs / 60)).padStart(2, '0'), s = String(Math.floor(secs % 60)).padStart(2, '0');
   $('winStats').textContent = `Escaped on day ${S.day} in ${m}:${s} — difficulty ${DIFFICULTY[difficulty].label}`;
   showScreen('win');
   playWinVideo();
@@ -3876,13 +3881,14 @@ function buildWorld() {
 }
 
 function startGame() {
+  window.dispatchEvent(new Event('hostel:newrun'));      // the run timer (firebase-leaderboard.js) restarts from 0
   initAudio();
   resetGameOverVideo();
   stopGeneratorSound();
   stopVoices();
   Object.assign(S, {
     paused: false, over: false, modal: null, day: 1, crouch: false, flashOn: true, held: null, hiding: null,
-    scare: null, cutscene: 0, time: 0, flags: {}, focus: null, stepDist: 0, wifiT: 0,
+    scare: null, cutscene: 0, time: 0, flags: {}, focus: null, stepDist: 0, wifiT: 0, caught: {}, lastCatcher: -1,
     code: Array.from({ length: 4 }, () => Math.floor(rand(1, 10))).join(''),
   });
   keys = {};
@@ -4256,7 +4262,32 @@ function initInput() {
   });
 }
 
+/* ---- custom ghost names (✏️ pen): saved on the device ---- */
+const NAME_KEY = 'hostel_ghost_names';
+let namesLoaded = false;
+function loadGhostNames() {
+  if (namesLoaded) return;
+  namesLoaded = true;
+  GHOST_DEFS.forEach((d) => { d.defaultName = d.name; });
+  try {
+    const saved = JSON.parse(localStorage.getItem(NAME_KEY) || '{}');
+    GHOST_DEFS.forEach((d, i) => { if (saved[i]) { d.name = String(saved[i]).slice(0, 14); d.customName = true; } });
+  } catch (e) { /* no storage */ }
+}
+function setGhostName(i, raw) {
+  const d = GHOST_DEFS[i];
+  const v = String(raw || '').replace(/\s+/g, ' ').trim().toUpperCase().slice(0, 14);
+  d.name = v || d.defaultName;
+  d.customName = d.name !== d.defaultName;
+  try {
+    const saved = JSON.parse(localStorage.getItem(NAME_KEY) || '{}');
+    if (d.customName) saved[i] = d.name; else delete saved[i];
+    localStorage.setItem(NAME_KEY, JSON.stringify(saved));
+  } catch (e) { /* ignore */ }
+}
+
 function buildGhostSelection() {
+  loadGhostNames();
   const grid = $('ghostGrid');
   grid.innerHTML = '';
   GHOST_DEFS.forEach((def, i) => {
@@ -4267,7 +4298,29 @@ function buildGhostSelection() {
     img.src = def.img; img.alt = def.name;
     img.onerror = () => { img.style.visibility = 'hidden'; };
     const name = document.createElement('div');
-    name.className = 'name'; name.textContent = def.name;
+    name.className = 'name';
+    const nameText = document.createElement('span'); nameText.className = 'name-text'; nameText.textContent = def.name;
+    const pen = document.createElement('button');
+    pen.type = 'button'; pen.className = 'name-pen'; pen.setAttribute('aria-label', 'Edit name'); pen.textContent = '✏️';
+    pen.onclick = (e) => {
+      e.stopPropagation();
+      const input = document.createElement('input');
+      input.type = 'text'; input.maxLength = 14; input.value = def.name; input.className = 'name-input'; input.setAttribute('aria-label', 'Ghost name');
+      input.autocapitalize = 'characters'; input.spellcheck = false;
+      let finished = false;
+      const finish = (save) => {
+        if (finished) return; finished = true;
+        if (save) setGhostName(i, input.value);
+        nameText.textContent = def.name; name.replaceChild(nameText, input); pen.style.display = '';
+        img.alt = def.name;
+      };
+      input.onkeydown = (ev) => { ev.stopPropagation(); if (ev.key === 'Enter') finish(true); else if (ev.key === 'Escape') finish(false); };
+      input.onblur = () => finish(true);
+      input.onclick = (ev) => ev.stopPropagation();
+      name.replaceChild(input, nameText); pen.style.display = 'none';
+      input.focus(); input.select();
+    };
+    name.append(nameText, pen);
     const actions = document.createElement('div');
     actions.className = 'card-actions';
     actions.innerHTML =
@@ -4289,7 +4342,7 @@ function buildGhostSelection() {
       card.appendChild(dot);
     }
     card.onclick = (e) => {
-      if (e.target.closest('.mini-btn, .media-dot')) return;
+      if (e.target.closest('.mini-btn, .media-dot, .name-pen, .name-input')) return;
       const pos = selectedGhostIndices.indexOf(i);
       if (pos >= 0) {
         if (selectedGhostIndices.length <= 1) { $('selectedCount').textContent = 'You need at least 1 ghost!'; return; }
@@ -4401,6 +4454,144 @@ function initMenus() {
   document.querySelectorAll('[data-close]').forEach((b) => (b.onclick = () => closeModal()));
 }
 
+/* ---------------- ENDING SCORE CARD (shareable image) ---------------- */
+let LAST_RUN = null;
+const CARD_TITLES = ['MOST TRAUMATIZED BY', 'HAUNTED FOREVER BY', 'EMOTIONALLY DAMAGED BY', 'MOST CHASED BY', 'NIGHTMARES COURTESY OF'];
+function captureRun(result) {
+  loadGhostNames();
+  let best = -1, bestN = 0;
+  for (const [k, n] of Object.entries(S.caught || {})) if (n > bestN || (n === bestN && Number(k) === S.lastCatcher)) { best = Number(k); bestN = n; }
+  const total = Object.values(S.caught || {}).reduce((a, b) => a + b, 0);
+  const sel = selectedGhostIndices.length ? pick(selectedGhostIndices) : 0;
+  LAST_RUN = { result, time: window.__runTimeMs && window.__runTimeMs() > 0 ? window.__runTimeMs() / 1000 : S.time, day: S.day, days: DIFFICULTY[difficulty].days, mode: DIFFICULTY[difficulty].label, nightmare: isNightmare(),
+    ghost: bestN > 0 ? best : sel, count: bestN, total, title: pick(CARD_TITLES) };
+}
+function cardPlayerName() {
+  try { const u = window.firebase && firebase.auth && firebase.auth().currentUser; if (u && u.displayName) return u.displayName.split(' ')[0].toUpperCase().slice(0, 16); } catch (e) { /* ignore */ }
+  let n = '';
+  try { n = localStorage.getItem('hostel_player_name') || ''; } catch (e) { /* ignore */ }
+  return n;
+}
+function loadCardImg(src) {
+  return new Promise((res) => { if (!src) return res(null); const im = new Image(); im.onload = () => res(im); im.onerror = () => res(null); im.src = src; });
+}
+function wrapText(c, text, maxW) {
+  const words = text.split(' '), lines = []; let cur = '';
+  for (const w of words) { const t = cur ? cur + ' ' + w : w; if (c.measureText(t).width > maxW && cur) { lines.push(cur); cur = w; } else cur = t; }
+  if (cur) lines.push(cur); return lines;
+}
+async function renderScoreCard(playerName) {
+  const R = LAST_RUN; if (!R) return null;
+  const W = 1080, H = 1350, cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const c = cv.getContext('2d'), def = GHOST_DEFS[R.ghost], col = def.color || '#ff3355';
+  const win = R.result === 'win', accent = R.nightmare ? '#ff2a3d' : win ? '#46e08a' : '#ff5b6b';
+  const bg = c.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, R.nightmare ? '#2a0409' : '#1a0a22'); bg.addColorStop(1, '#050208');
+  c.fillStyle = bg; c.fillRect(0, 0, W, H);
+  const glow = c.createRadialGradient(W / 2, 560, 40, W / 2, 560, 620); glow.addColorStop(0, col + '55'); glow.addColorStop(1, 'rgba(0,0,0,0)');
+  c.fillStyle = glow; c.fillRect(0, 0, W, H);
+  for (let i = 0; i < 2600; i++) { c.fillStyle = `rgba(255,255,255,${Math.random() * 0.04})`; c.fillRect(Math.random() * W, Math.random() * H, 2, 2); }
+  if (R.nightmare) {                                        // cracks
+    c.strokeStyle = 'rgba(255,40,60,0.55)'; c.lineWidth = 3;
+    for (let k = 0; k < 7; k++) { let x = Math.random() * W, y = Math.random() < 0.5 ? 0 : H, a = y ? -1.57 : 1.57; c.beginPath(); c.moveTo(x, y); for (let s = 0; s < 9; s++) { a += (Math.random() - 0.5) * 0.9; x += Math.cos(a) * 46; y += Math.sin(a) * 46; c.lineTo(x, y); } c.stroke(); }
+  }
+  c.strokeStyle = accent; c.lineWidth = 6; c.strokeRect(28, 28, W - 56, H - 56); c.strokeStyle = 'rgba(255,255,255,0.15)'; c.lineWidth = 2; c.strokeRect(46, 46, W - 92, H - 92);
+  c.textAlign = 'center'; c.textBaseline = 'middle';
+  c.fillStyle = '#fff'; c.font = '900 76px Impact, "Arial Black", sans-serif'; c.shadowColor = accent; c.shadowBlur = 24; c.fillText('HAUNTED HOSTEL', W / 2, 120); c.shadowBlur = 0;
+  c.fillStyle = 'rgba(255,255,255,0.6)'; c.font = '700 30px monospace'; c.fillText('3 AM  •  ' + (R.nightmare ? '💀 NIGHTMARE' : R.mode), W / 2, 178);
+  c.fillStyle = accent; c.font = '900 64px Impact, "Arial Black", sans-serif'; c.fillText(win ? '✔ ESCAPED' : '✖ GAME OVER', W / 2, 252);
+  // ghost portrait
+  const cx = W / 2, cy = 520, r = 210;
+  c.save(); c.shadowColor = col; c.shadowBlur = 50; c.fillStyle = '#120812'; c.beginPath(); c.arc(cx, cy, r + 14, 0, 7); c.fill(); c.restore();
+  const img = await loadCardImg(def.img);
+  c.save(); c.beginPath(); c.arc(cx, cy, r, 0, 7); c.clip();
+  const pg = c.createLinearGradient(0, cy - r, 0, cy + r); pg.addColorStop(0, col + '88'); pg.addColorStop(1, '#0d0610'); c.fillStyle = pg; c.fillRect(cx - r, cy - r, r * 2, r * 2);
+  if (img) {
+    // crop the transparent padding of cut-out portraits, then fill the circle (head stays at the top)
+    let sx = 0, sy = 0, sw = img.width, sh = img.height;
+    try {
+      const t = document.createElement('canvas'); t.width = img.width; t.height = img.height; const tc = t.getContext('2d'); tc.drawImage(img, 0, 0);
+      const d = tc.getImageData(0, 0, t.width, t.height).data; let x0 = t.width, y0 = t.height, x1 = 0, y1 = 0;
+      for (let y = 0; y < t.height; y += 2) for (let x = 0; x < t.width; x += 2) if (d[(y * t.width + x) * 4 + 3] > 40) { if (x < x0) x0 = x; if (x > x1) x1 = x; if (y < y0) y0 = y; if (y > y1) y1 = y; }
+      if (x1 > x0 && y1 > y0) { sx = x0; sy = y0; sw = x1 - x0; sh = y1 - y0; }
+    } catch (e) { /* tainted or no alpha: use the whole picture */ }
+    const s = Math.max((r * 2) / sw, (r * 2) / sh) * 1.03, w = sw * s, h = sh * s;
+    c.drawImage(img, sx, sy, sw, sh, cx - w / 2, cy - r, w, h);
+  }
+  else { c.font = '220px serif'; c.fillText('👻', cx, cy + 10); }
+  c.restore();
+  c.strokeStyle = col; c.lineWidth = 14; c.beginPath(); c.arc(cx, cy, r + 7, 0, 7); c.stroke();
+  // title
+  let y = 800;
+  const caughtAny = R.count > 0;
+  c.fillStyle = '#ffd166'; c.font = '800 44px sans-serif'; c.fillText(caughtAny ? R.title : 'NOBODY COULD CATCH ME, NOT EVEN', W / 2, y);
+  c.fillStyle = col; c.shadowColor = col; c.shadowBlur = 30; c.font = '900 120px Impact, "Arial Black", sans-serif';
+  let fs = 120; while (c.measureText(def.name).width > W - 160 && fs > 50) { fs -= 6; c.font = `900 ${fs}px Impact, "Arial Black", sans-serif`; }
+  c.fillText(def.name, W / 2, y + 100); c.shadowBlur = 0;
+  c.fillStyle = 'rgba(255,255,255,0.75)'; c.font = '600 34px sans-serif';
+  c.fillText(caughtAny ? `caught me ${R.count} time${R.count > 1 ? 's' : ''}${R.total > R.count ? ` (${R.total} catches in total)` : ''}` : 'Zero catches. Absolute legend. 🏆', W / 2, y + 180);
+  // stat boxes
+  const m = String(Math.floor(R.time / 60)).padStart(2, '0'), s = String(Math.floor(R.time % 60)).padStart(2, '0');
+  const stats = [['TIME', `${m}:${s}`], ['MODE', R.nightmare ? '💀 NIGHTMARE' : R.mode], ['CAUGHT', `${R.total}×`]];
+  const bw = 290, gap = 30, x0 = (W - (bw * 3 + gap * 2)) / 2;
+  stats.forEach(([k, v], i) => {
+    const x = x0 + i * (bw + gap), yy = 1070;
+    c.fillStyle = 'rgba(255,255,255,0.07)'; c.strokeStyle = 'rgba(255,255,255,0.25)'; c.lineWidth = 2; c.beginPath(); c.roundRect ? c.roundRect(x, yy, bw, 130, 18) : c.rect(x, yy, bw, 130); c.fill(); c.stroke();
+    c.fillStyle = 'rgba(255,255,255,0.55)'; c.font = '700 24px monospace'; c.fillText(k, x + bw / 2, yy + 34);
+    c.fillStyle = '#fff'; let f2 = 44; c.font = `800 ${f2}px sans-serif`; while (c.measureText(v).width > bw - 24 && f2 > 20) { f2 -= 2; c.font = `800 ${f2}px sans-serif`; }
+    c.fillText(v, x + bw / 2, yy + 84);
+  });
+  c.fillStyle = '#fff'; c.font = '800 40px sans-serif'; c.fillText(playerName ? `PLAYER: ${playerName}` : 'PLAYER', W / 2, 1250);
+  c.fillStyle = 'rgba(255,255,255,0.45)'; c.font = '600 26px sans-serif';
+  const site = /^https?:/.test(location.href) && !/^(localhost|127\.|\[::1\])/.test(location.hostname) ? location.host : '';   // the APK runs on 'localhost'
+  c.fillText(site ? `Can you survive? Play at ${site}` : 'Can you survive the Haunted Hostel?', W / 2, 1300);
+  return cv;
+}
+function initScoreCard() {
+  const modal = $('cardModal'); if (!modal) return;
+  let canvas = null, t = null;
+  const redraw = async () => {
+    canvas = await renderScoreCard($('cardName').value.trim().toUpperCase());
+    if (canvas) $('cardImg').src = canvas.toDataURL('image/png');
+  };
+  const open = () => {
+    if (!LAST_RUN) return;
+    $('cardName').value = cardPlayerName();
+    modal.classList.add('on');
+    redraw();
+  };
+  ['winCard', 'overCard'].forEach((id) => { const b = $(id); if (b) b.onclick = open; });
+  $('cardName').oninput = () => { try { localStorage.setItem('hostel_player_name', $('cardName').value.trim()); } catch (e) { /* ignore */ } clearTimeout(t); t = setTimeout(redraw, 250); };
+  $('cardClose').onclick = () => modal.classList.remove('on');
+  const blob = () => new Promise((res) => canvas ? canvas.toBlob(res, 'image/png') : res(null));
+  /* inside the Android app a normal download / web share does nothing: use the Capacitor plugins if installed */
+  const inApp = () => !!(window.Capacitor && window.Capacitor.isNativePlatform && window.Capacitor.isNativePlatform());
+  const nativeShare = async () => {
+    const P = (window.Capacitor && window.Capacitor.Plugins) || {};
+    if (!canvas || !P.Filesystem || !P.Share) return false;
+    try {
+      const r = await P.Filesystem.writeFile({ path: 'haunted-hostel-card.png', data: canvas.toDataURL('image/png').split(',')[1], directory: 'CACHE' });
+      await P.Share.share({ title: 'Haunted Hostel', text: 'Can you survive the Haunted Hostel? 👻', files: [r.uri] });
+    } catch (e) { if (!/cancel/i.test((e && e.message) || '')) return false; }
+    return true;
+  };
+  const appHint = () => { $('cardHint').textContent = 'Sharing needs the Share plugin in the app. For now, take a screenshot of the card.'; };
+  $('cardSave').onclick = async () => {
+    if (inApp()) { if (!(await nativeShare())) appHint(); return; }
+    const b = await blob(); if (!b) return;
+    const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'haunted-hostel-card.png'; document.body.appendChild(a); a.click(); a.remove();
+    $('cardHint').textContent = 'Saved! If nothing downloaded, press and hold the image and choose Save.';
+  };
+  $('cardShare').onclick = async () => {
+    if (inApp()) { if (!(await nativeShare())) appHint(); return; }
+    const b = await blob(); if (!b) return;
+    const file = new File([b], 'haunted-hostel-card.png', { type: 'image/png' });
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) await navigator.share({ files: [file], title: 'Haunted Hostel', text: 'Can you survive the Haunted Hostel? 👻' });
+      else $('cardSave').click();
+    } catch (e) { if (e && e.name !== 'AbortError') $('cardHint').textContent = 'Sharing is not available here. Use SAVE IMAGE, or press and hold the picture.'; }
+  };
+}
+
 /* ---- bridge used by custom-ghosts.js (photos / voices picked on the ghost screen) ---- */
 window.__HOSTEL_BRIDGE = {
   ghostDefs: GHOST_DEFS,
@@ -4479,6 +4670,7 @@ async function boot() {
   initMaterials();
   await loadFaces();
   initMenus();
+  initScoreCard();
   initInput();
   showScreen('main');
   animate();

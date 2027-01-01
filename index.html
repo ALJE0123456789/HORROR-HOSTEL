@@ -214,6 +214,7 @@
     <h1 class="end-title win">YOU ESCAPED</h1>
     <p class="end-text">You smashed the planks, cut the chain and ran out of the gate.<br/>The Looperzz gang is still waiting in the corridor.</p>
     <p class="end-text" id="winStats"></p>
+    <button class="menu-btn card-btn" id="winCard">📸 SCORE CARD</button>
     <button class="menu-btn" id="winAgain">PLAY AGAIN</button>
     <button class="menu-btn secondary" id="winMenu">MAIN MENU</button>
   </div>
@@ -230,8 +231,23 @@
   <button id="overSkip" class="go-skip" type="button">SKIP ▶</button>
   <div id="overUnmute" class="go-unmute">🔊 Tap for sound</div>
   <div class="go-buttons">
+    <button class="menu-btn card-btn" id="overCard">📸 SCORE CARD</button>
     <button class="menu-btn" id="overAgain">TRY AGAIN</button>
     <button class="menu-btn secondary" id="overMenu">MAIN MENU</button>
+  </div>
+</div>
+
+<!-- ============ SHAREABLE ENDING SCORE CARD ============ -->
+<div id="cardModal">
+  <div class="card-box">
+    <img id="cardImg" alt="Your ending score card" />
+    <input id="cardName" type="text" maxlength="16" placeholder="Type your name" autocomplete="off" spellcheck="false" />
+    <div class="card-btns">
+      <button class="menu-btn" id="cardShare" type="button">📤 SHARE</button>
+      <button class="menu-btn secondary" id="cardSave" type="button">💾 SAVE IMAGE</button>
+      <button class="menu-btn secondary" id="cardClose" type="button">CLOSE</button>
+    </div>
+    <div id="cardHint">Press and hold the picture to save it.</div>
   </div>
 </div>
 

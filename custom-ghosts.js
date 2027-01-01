@@ -11,6 +11,7 @@
   'use strict';
 
   const GHOST_NAMES = ['AADHIL', 'MUTHALIB', 'ADHYA', 'SHIFANA', 'ABHINANDA', 'AADHIL JUNISE'];
+  const nmOf = (i) => (bridge && bridge.ghostDefs[i] && bridge.ghostDefs[i].name) || GHOST_NAMES[i];
   const DB_NAME = 'hostel_custom_media_db';
   const STORE = 'media';
   const MAX_AUDIO = 4 * 1024 * 1024;
@@ -108,7 +109,7 @@
           await idbSet('img_' + idx, url);
           bridge.setGhostImage(idx, url);
           refreshGrid();
-          say('✅ Photo saved for ' + GHOST_NAMES[idx]);
+          say('✅ Photo saved for ' + nmOf(idx));
         } catch (err) {
           console.warn('Photo failed:', err);
           say('Photo failed', false);
@@ -133,7 +134,7 @@
       await idbSet('voice_' + idx, ev.target.result);
       bridge.setGhostVoice(idx, ev.target.result);
       refreshGrid();
-      say('✅ Voice saved for ' + GHOST_NAMES[idx]);
+      say('✅ Voice saved for ' + nmOf(idx));
     };
     reader.readAsDataURL(file);
   }
@@ -147,7 +148,7 @@
       bridge.setGhostVoice(idx, '');
     }
     refreshGrid();
-    say('↺ ' + GHOST_NAMES[idx] + ' is back to normal');
+    say('↺ ' + nmOf(idx) + ' is back to normal');
   }
 
   /* ---------- one delegated handler for every card button ---------- */
